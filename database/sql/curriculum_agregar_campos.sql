@@ -1,51 +1,30 @@
 -- ============================================================
--- AGREGAR CAMPOS NUEVOS DEL FLUJO DE CURRICULUM
+-- CAMPOS NUEVOS DEL FLUJO DE CURRICULUM
 --
--- Alternativa manual a las migraciones de Laravel:
---   database/migrations/2026_11_20_000000_add_finalizado_fecha_to_curriculum_docentes_table.php
---   database/migrations/2026_11_20_000001_make_curriculum_docentes_fields_nullable.php
---   database/migrations/2025_01_22_230939_add_column_ruta_archivo_curriculum.php
+-- SI YA EJECUTASTE `php artisan migrate`, NO NECESITAS ESTE ARCHIVO.
+-- Puedes verificarlo con:
 --
--- Se puede ejecutar varias veces: valida si las columnas ya existen.
--- Recomendado: hacer respaldo antes de ejecutar.
+--   SHOW COLUMNS FROM curriculum_docentes LIKE 'finalizado_fecha';
+--   SHOW COLUMNS FROM curriculum_docentes_archivos LIKE 'ruta';
+--
+-- Si ambos devuelven una fila, los campos ya existen.
 -- ============================================================
 
-SET @db_name = DATABASE();
+-- ------------------------------------------------------------
+-- SECCION 1: AGREGAR COLUMNAS
+-- Ejecutar SOLO si las columnas NO existen.
+-- Si ya existen, comenta o elimina estas dos lineas.
+-- ------------------------------------------------------------
+ALTER TABLE curriculum_docentes
+  ADD COLUMN finalizado_fecha TIMESTAMP NULL AFTER status;
 
--- 1. Fecha en la que el docente envio su curriculum a revision.
-SET @sql = (
-  SELECT IF(
-    COUNT(*) = 0,
-    'ALTER TABLE curriculum_docentes ADD COLUMN finalizado_fecha TIMESTAMP NULL AFTER status',
-    'SELECT ''finalizado_fecha ya existe'' AS info'
-  )
-  FROM information_schema.COLUMNS
-  WHERE TABLE_SCHEMA = @db_name
-    AND TABLE_NAME = 'curriculum_docentes'
-    AND COLUMN_NAME = 'finalizado_fecha'
-);
-PREPARE stmt FROM @sql;
-EXECUTE stmt;
-DEALLOCATE PREPARE stmt;
+ALTER TABLE curriculum_docentes_archivos
+  ADD COLUMN ruta VARCHAR(200) NULL;
 
--- 2. Ruta fisica del archivo (necesaria para descargar documentos).
-SET @sql = (
-  SELECT IF(
-    COUNT(*) = 0,
-    'ALTER TABLE curriculum_docentes_archivos ADD COLUMN ruta VARCHAR(200) NULL',
-    'SELECT ''ruta ya existe'' AS info'
-  )
-  FROM information_schema.COLUMNS
-  WHERE TABLE_SCHEMA = @db_name
-    AND TABLE_NAME = 'curriculum_docentes_archivos'
-    AND COLUMN_NAME = 'ruta'
-);
-PREPARE stmt FROM @sql;
-EXECUTE stmt;
-DEALLOCATE PREPARE stmt;
-
--- 3. Permitir guardar avances parciales.
---    La obligatoriedad se valida al enviar el curriculum a revision.
+-- ------------------------------------------------------------
+-- SECCION 2: PERMITIR AVANCES PARCIALES
+-- Esta seccion se puede ejecutar varias veces sin problema.
+-- ------------------------------------------------------------
 ALTER TABLE curriculum_docentes
   MODIFY COLUMN nombre VARCHAR(220) NULL,
   MODIFY COLUMN fecha_nacimiento DATE NULL,
@@ -61,18 +40,3 @@ ALTER TABLE curriculum_docentes
   MODIFY COLUMN domicilio_ciudad VARCHAR(40) NULL,
   MODIFY COLUMN domicilio_estado VARCHAR(40) NULL,
   MODIFY COLUMN domicilio_codigo_postal VARCHAR(5) NULL;
-
--- Resultado
-SELECT
-  TABLE_NAME,
-  COLUMN_NAME,
-  COLUMN_TYPE,
-  IS_NULLABLE
-FROM information_schema.COLUMNS
-WHERE TABLE_SCHEMA = @db_name
-  AND (
-    (TABLE_NAME = 'curriculum_docentes' AND COLUMN_NAME IN ('finalizado_fecha', 'nombre', 'fecha_nacimiento', 'domicilio_codigo_postal'))
-    OR
-    (TABLE_NAME = 'curriculum_docentes_archivos' AND COLUMN_NAME = 'ruta')
-  )
-ORDER BY TABLE_NAME, ORDINAL_POSITION;
