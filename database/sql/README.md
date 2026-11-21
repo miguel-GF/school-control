@@ -15,6 +15,21 @@ Estos scripts se ejecutan en MySQL sobre la base de `school-control`.
 5. Ejecutar `curriculum_cerrar_todos.sql` (opcional, solo si se desea cerrar
    todos los expedientes y bloquear mas capturas).
 
+## Que revisar en el preview
+
+`curriculum_fusion_preview.sql` devuelve:
+
+1. Grupos de celulares duplicados.
+2. Detalle de cada CV: cual se conserva y cuales se fusionan.
+3. Documentos que se moverian al CV principal.
+4. Documentos que se marcarian como `Baja` por ya existir en el principal.
+5. Cobertura final de documentos por grupo: `documentos_union` y
+   `documentos_faltantes` para los 9 documentos obligatorios.
+
+Los grupos con `documentos_faltantes > 0` seguiran incompletos despues de la
+fusion. Si se ejecuta `curriculum_cerrar_todos.sql`, quedaran cerrados aunque
+les falten documentos. Revisar esos casos antes de cerrar todo.
+
 ## Criterio de fusion
 
 Para cada celular normalizado (sin espacios, guiones, `+`, parentesis ni puntos)

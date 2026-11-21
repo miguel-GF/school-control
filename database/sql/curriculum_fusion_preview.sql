@@ -183,3 +183,21 @@ WHERE LOWER(COALESCE(a.status, 'activo')) <> 'baja'
       AND LOWER(COALESCE(ac.status, 'activo')) <> 'baja'
   )
 ORDER BY m.canonical_id, a.tipo, a.curriculum_docente_archivo_id;
+
+-- Cobertura final de documentos por grupo despues de fusionar.
+-- documentos_union = tipos distintos que tendra el CV principal.
+-- documentos_faltantes = los que faltarian para llegar a los 9 obligatorios.
+SELECT
+  c.tel_norm AS celular_normalizado,
+  c.canonical_id AS cv_principal,
+  COUNT(DISTINCT a.tipo) AS documentos_union,
+  9 - COUNT(DISTINCT a.tipo) AS documentos_faltantes,
+  GROUP_CONCAT(DISTINCT a.tipo ORDER BY a.tipo) AS tipos_presentes
+FROM tmp_cv_score s
+JOIN tmp_cv_canonical c ON c.tel_norm = s.tel_norm
+JOIN tmp_cv_groups g ON g.tel_norm = c.tel_norm
+LEFT JOIN curriculum_docentes_archivos a
+  ON a.curriculum_docente_id = s.curriculum_docente_id
+  AND LOWER(COALESCE(a.status, 'activo')) <> 'baja'
+GROUP BY c.tel_norm, c.canonical_id
+ORDER BY documentos_faltantes DESC, c.tel_norm;
