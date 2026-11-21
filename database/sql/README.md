@@ -6,10 +6,11 @@ Estos scripts se ejecutan en MySQL sobre la base de `school-control`.
 
 1. **Respaldo completo de la base de datos** y, si es posible, de
    `storage/app/curriculums_archivos`.
-2. Ejecutar `curriculum_fusion_preview.sql` y revisar los resultados.
+2. Ejecutar `curriculum_agregar_campos.sql` (o `php artisan migrate`).
+3. Ejecutar `curriculum_fusion_preview.sql` y revisar los resultados.
    No modifica datos permanentes.
-3. Ejecutar `curriculum_fusion_duplicados.sql`.
-4. Ejecutar `curriculum_cerrar_todos.sql`.
+4. Ejecutar `curriculum_fusion_duplicados.sql`.
+5. Ejecutar `curriculum_cerrar_todos.sql`.
 
 ## Criterio de fusion
 
