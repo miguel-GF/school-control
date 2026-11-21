@@ -12,8 +12,9 @@ Estos scripts se ejecutan en MySQL sobre la base de `school-control`.
 3. Ejecutar `curriculum_fusion_preview.sql` y revisar los resultados.
    No modifica datos permanentes.
 4. Ejecutar `curriculum_fusion_duplicados.sql`.
-5. Ejecutar `curriculum_cerrar_todos.sql` (opcional, solo si se desea cerrar
-   todos los expedientes y bloquear mas capturas).
+5. Ejecutar `curriculum_cerrar_todos.sql` (opcional). Cierra solo los CV que
+   tengan los 9 documentos obligatorios; los incompletos quedan abiertos en
+   `Activo` para que el docente pueda seguir capturando.
 
 ## Que revisar en el preview
 
@@ -45,9 +46,10 @@ Los documentos sobrantes se marcan como `Baja`.
 Los curriculums duplicados se marcan como `Baja` y se agrega
 `[Fusionado en CV #<id>]` en `comentarios`.
 
-`curriculum_cerrar_todos.sql` deja todos los expedientes no fusionados como
-`Completado` y con `finalizado_fecha`, por lo que el docente ya no podra
-modificar ni subir informacion.
+`curriculum_cerrar_todos.sql` revisa los documentos activos de cada expediente.
+Solo marca como `Completado` y con `finalizado_fecha` a los que tienen los 9
+documentos obligatorios. Los que tienen menos de 9 se quedan en `Activo` para
+que el docente pueda continuar su captura.
 
 ## Scripts solo para local
 
