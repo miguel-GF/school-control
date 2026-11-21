@@ -6,18 +6,14 @@ Estos scripts se ejecutan en MySQL sobre la base de `school-control`.
 
 1. **Respaldo completo de la base de datos** y, si es posible, de
    `storage/app/curriculums_archivos`.
-2. Verificar si los campos nuevos ya existen:
-   ```sql
-   SHOW COLUMNS FROM curriculum_docentes LIKE 'finalizado_fecha';
-   SHOW COLUMNS FROM curriculum_docentes_archivos LIKE 'ruta';
-   ```
-   - Si ambos devuelven una fila, **no ejecutes** la seccion 1 de
-     `curriculum_agregar_campos.sql`.
-   - Si no existen, ejecutar `curriculum_agregar_campos.sql` o `php artisan migrate`.
+2. Ejecutar `curriculum_agregar_campos.sql` o `php artisan migrate`.
+   `curriculum_agregar_campos.sql` agrega las columnas solo si no existen y
+   no usa `information_schema`; se puede ejecutar varias veces.
 3. Ejecutar `curriculum_fusion_preview.sql` y revisar los resultados.
    No modifica datos permanentes.
 4. Ejecutar `curriculum_fusion_duplicados.sql`.
-5. Ejecutar `curriculum_cerrar_todos.sql`.
+5. Ejecutar `curriculum_cerrar_todos.sql` (opcional, solo si se desea cerrar
+   todos los expedientes y bloquear mas capturas).
 
 ## Criterio de fusion
 

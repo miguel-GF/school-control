@@ -1,30 +1,45 @@
 -- ============================================================
 -- CAMPOS NUEVOS DEL FLUJO DE CURRICULUM
 --
--- SI YA EJECUTASTE `php artisan migrate`, NO NECESITAS ESTE ARCHIVO.
--- Puedes verificarlo con:
+-- Agrega las columnas SOLO si no existen.
+-- No usa information_schema.
 --
---   SHOW COLUMNS FROM curriculum_docentes LIKE 'finalizado_fecha';
---   SHOW COLUMNS FROM curriculum_docentes_archivos LIKE 'ruta';
+-- MySQL no tiene ADD COLUMN IF NOT EXISTS nativo, por eso se usa
+-- un procedimiento que ignora el error 1060 (columna duplicada).
 --
--- Si ambos devuelven una fila, los campos ya existen.
+-- Recomendado: hacer respaldo antes de ejecutar.
 -- ============================================================
 
--- ------------------------------------------------------------
--- SECCION 1: AGREGAR COLUMNAS
--- Ejecutar SOLO si las columnas NO existen.
--- Si ya existen, comenta o elimina estas dos lineas.
--- ------------------------------------------------------------
-ALTER TABLE curriculum_docentes
-  ADD COLUMN finalizado_fecha TIMESTAMP NULL AFTER status;
+DELIMITER $$
 
-ALTER TABLE curriculum_docentes_archivos
-  ADD COLUMN ruta VARCHAR(200) NULL;
+DROP PROCEDURE IF EXISTS curriculum_add_column_if_missing$$
+CREATE PROCEDURE curriculum_add_column_if_missing(IN p_sql TEXT)
+BEGIN
+  -- 1060 = Duplicate column name. Si la columna ya existe, no hace nada.
+  DECLARE CONTINUE HANDLER FOR 1060 BEGIN END;
 
--- ------------------------------------------------------------
--- SECCION 2: PERMITIR AVANCES PARCIALES
--- Esta seccion se puede ejecutar varias veces sin problema.
--- ------------------------------------------------------------
+  SET @curriculum_sql = p_sql;
+  PREPARE curriculum_stmt FROM @curriculum_sql;
+  EXECUTE curriculum_stmt;
+  DEALLOCATE PREPARE curriculum_stmt;
+END$$
+
+DELIMITER ;
+
+-- 1. Fecha en la que el docente envio su curriculum a revision.
+CALL curriculum_add_column_if_missing(
+  'ALTER TABLE curriculum_docentes ADD COLUMN finalizado_fecha TIMESTAMP NULL AFTER status'
+);
+
+-- 2. Ruta fisica del archivo (necesaria para descargar documentos).
+CALL curriculum_add_column_if_missing(
+  'ALTER TABLE curriculum_docentes_archivos ADD COLUMN ruta VARCHAR(200) NULL'
+);
+
+DROP PROCEDURE IF EXISTS curriculum_add_column_if_missing;
+
+-- 3. Permitir guardar avances parciales.
+--    Esta seccion se puede ejecutar varias veces sin problema.
 ALTER TABLE curriculum_docentes
   MODIFY COLUMN nombre VARCHAR(220) NULL,
   MODIFY COLUMN fecha_nacimiento DATE NULL,
