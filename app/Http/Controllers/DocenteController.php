@@ -496,8 +496,33 @@ class DocenteController extends Controller
         ->orderByDesc('registro_fecha')
         ->orderByDesc('curriculum_docente_id');
 
-      $curriculums = $query->get()->map(function ($curriculum) {
+      $curriculums = $query->get();
+
+      $fotos = DB::table('curriculum_docentes_archivos')
+        ->select(
+          'curriculum_docente_archivo_id',
+          'curriculum_docente_id',
+          'nombre',
+          'extension',
+          'registro_fecha'
+        )
+        ->where('tipo', Constants::TIPO_ARCHIVO_FOTO_DOCENTE)
+        ->whereIn('curriculum_docente_id', $curriculums->pluck('curriculum_docente_id')->all())
+        ->whereRaw("LOWER(COALESCE(status, 'activo')) <> ?", [strtolower(Constants::CV_STATUS_BAJA)])
+        ->orderByDesc('curriculum_docente_archivo_id')
+        ->get();
+
+      $fotoPorCurriculum = [];
+      foreach ($fotos as $foto) {
+        if (!isset($fotoPorCurriculum[$foto->curriculum_docente_id])) {
+          $fotoPorCurriculum[$foto->curriculum_docente_id] = $foto;
+        }
+      }
+
+      $curriculums = $curriculums->map(function ($curriculum) use ($fotoPorCurriculum) {
         $curriculum->tiene_password = !empty($curriculum->password_hash);
+        $curriculum->foto = $fotoPorCurriculum[$curriculum->curriculum_docente_id] ?? null;
+        $curriculum->tiene_foto = !empty($curriculum->foto);
         unset($curriculum->password_hash);
         unset($curriculum->access_token_hash);
         unset($curriculum->access_token_expira);

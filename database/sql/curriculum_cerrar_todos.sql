@@ -1,13 +1,13 @@
 -- ============================================================
--- CERRAR CURRICULUMS CON LOS 9 DOCUMENTOS OBLIGATORIOS
+-- CERRAR CURRICULUMS CON LOS 10 DOCUMENTOS OBLIGATORIOS
 --
 -- Ahora NO cierra a todos:
---   - CV con los 9 documentos activos -> status "Completado"
---   - CV con menos de 9 documentos    -> se queda "Activo" (abierto)
+--   - CV con los 10 documentos activos -> status "Completado"
+--   - CV con menos de 10 documentos    -> se queda "Activo" (abierto)
 --   - CV en "Baja"                    -> no se toca
 --
--- Los 9 tipos obligatorios son:
---   cv, planeacion_academica, ine, curp, domicilio,
+-- Los 10 tipos obligatorios son:
+--   foto, cv, planeacion_academica, ine, curp, domicilio,
 --   situacion_fiscal, acta_nacimiento, cedula_profesional,
 --   cuenta_bancaria
 -- ============================================================
@@ -25,6 +25,7 @@ SELECT
     WHERE a.curriculum_docente_id = c.curriculum_docente_id
       AND LOWER(COALESCE(a.status, 'activo')) <> 'baja'
       AND a.tipo IN (
+        'foto',
         'cv',
         'planeacion_academica',
         'ine',
@@ -38,10 +39,10 @@ SELECT
   ) AS documentos_activos
 FROM curriculum_docentes c
 WHERE LOWER(COALESCE(c.status, 'activo')) NOT IN ('baja', 'completado')
-HAVING documentos_activos = 9
+HAVING documentos_activos = 10
 ORDER BY c.curriculum_docente_id;
 
--- 2. Cerrar solo los que tienen los 9 documentos.
+-- 2. Cerrar solo los que tienen los 10 documentos.
 UPDATE curriculum_docentes c
 SET
   c.status = 'Completado',
@@ -54,6 +55,7 @@ WHERE LOWER(COALESCE(c.status, 'activo')) NOT IN ('baja', 'completado')
     WHERE a.curriculum_docente_id = c.curriculum_docente_id
       AND LOWER(COALESCE(a.status, 'activo')) <> 'baja'
       AND a.tipo IN (
+        'foto',
         'cv',
         'planeacion_academica',
         'ine',
@@ -64,7 +66,7 @@ WHERE LOWER(COALESCE(c.status, 'activo')) NOT IN ('baja', 'completado')
         'cedula_profesional',
         'cuenta_bancaria'
       )
-  ) = 9;
+  ) = 10;
 
 -- 3. Asegurar fecha de finalizacion en los que ya estaban Completado.
 UPDATE curriculum_docentes
@@ -74,7 +76,7 @@ SET
 WHERE LOWER(COALESCE(status, 'activo')) = 'completado'
   AND finalizado_fecha IS NULL;
 
--- 4. Vista previa: CV que quedan abiertos por no tener los 9 documentos.
+-- 4. Vista previa: CV que quedan abiertos por no tener los 10 documentos.
 SELECT
   c.curriculum_docente_id,
   c.nombre,
@@ -86,6 +88,7 @@ SELECT
     WHERE a.curriculum_docente_id = c.curriculum_docente_id
       AND LOWER(COALESCE(a.status, 'activo')) <> 'baja'
       AND a.tipo IN (
+        'foto',
         'cv',
         'planeacion_academica',
         'ine',
@@ -99,7 +102,7 @@ SELECT
   ) AS documentos_activos
 FROM curriculum_docentes c
 WHERE LOWER(COALESCE(c.status, 'activo')) NOT IN ('baja', 'completado')
-HAVING documentos_activos < 9
+HAVING documentos_activos < 10
 ORDER BY documentos_activos DESC, c.curriculum_docente_id;
 
 -- 5. Resultado general.

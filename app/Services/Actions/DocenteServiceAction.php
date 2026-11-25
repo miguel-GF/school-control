@@ -134,6 +134,7 @@ class DocenteServiceAction
   public static function documentosRequeridosCV(): array
   {
     return [
+      Constants::TIPO_ARCHIVO_FOTO_DOCENTE => 'Fotografía del docente',
       Constants::TIPO_ARCHIVO_CURRICULUM => 'Currículum (CV)',
       Constants::TIPO_ARCHIVO_PLANEACION_ACADEMICA => 'Planeación académica',
       Constants::TIPO_ARCHIVO_INE => 'INE',
@@ -746,6 +747,7 @@ class DocenteServiceAction
   private static function guardarArchivosCV(array $datos, int $curriculumDocenteId, string $nombrePersona, string $ruta): void
   {
     $mapa = [
+      'archivoFoto' => [Constants::TIPO_ARCHIVO_FOTO_DOCENTE, null],
       'archivoCurriculum' => [Constants::TIPO_ARCHIVO_CURRICULUM, 'descripcionCurriculum'],
       'archivoPlaneacionAcademica' => [Constants::TIPO_ARCHIVO_PLANEACION_ACADEMICA, 'descripcionPlaneacionAcademica'],
       'archivoIne' => [Constants::TIPO_ARCHIVO_INE, 'descripcionIne'],

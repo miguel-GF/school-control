@@ -81,6 +81,7 @@ class DocenteGuardarCVRequest extends FormRequest
       'archivoActaNacimiento' => 'nullable|file|mimes:pdf|max:10240',
       'archivoCedula' => 'nullable|file|mimes:pdf|max:10240',
       'archivoCuentaBancaria' => 'nullable|file|mimes:jpg,jpeg,png|max:10240',
+      'archivoFoto' => 'nullable|file|mimes:jpg,jpeg,png|max:10240',
     ];
   }
 
@@ -103,6 +104,7 @@ class DocenteGuardarCVRequest extends FormRequest
       'archivoActaNacimiento.mimes' => 'El acta de nacimiento debe ser un archivo PDF.',
       'archivoCedula.mimes' => 'La cédula profesional debe ser un archivo PDF.',
       'archivoCuentaBancaria.mimes' => 'La fotografía de la cuenta bancaria debe ser JPG o PNG.',
+      'archivoFoto.mimes' => 'La fotografía del docente debe ser JPG o PNG.',
     ];
   }
 

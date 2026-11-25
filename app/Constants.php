@@ -20,4 +20,5 @@ class Constants
   const TIPO_ARCHIVO_CEDULA_PROFESIONAL = 'cedula_profesional';
   const TIPO_ARCHIVO_CUENTA_BANCARIA = 'cuenta_bancaria';
   const TIPO_ARCHIVO_PLANEACION_ACADEMICA = 'planeacion_academica';
+  const TIPO_ARCHIVO_FOTO_DOCENTE = 'foto';
 }
