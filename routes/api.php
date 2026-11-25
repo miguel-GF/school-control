@@ -37,11 +37,15 @@ Route::prefix('v1')->middleware('api.key')->group(function () {
     Route::post('/login/portalcv', [AuthController::class, 'loginPortalCv']);
   });
   Route::prefix('docente')->group(function () {
+    Route::post('/cv/correo', [DocenteController::class, 'consultarOCrearPorCorreo']);
+    Route::post('/cv/acceder', [DocenteController::class, 'accederPorCorreo'])->middleware('throttle:10,1');
     Route::post('/cv/buscar', [DocenteController::class, 'buscarPorCelular']);
     Route::post('/cv', [DocenteController::class, 'guardarCV']);
     Route::post('/cv/{id}', [DocenteController::class, 'actualizarCV']);
     Route::put('/cv/{id}', [DocenteController::class, 'actualizarCV']);
     Route::post('/cv/{id}/finalizar', [DocenteController::class, 'finalizarCV']);
+    Route::post('/cv/{id}/reabrir', [DocenteController::class, 'reabrirCV']);
+    Route::post('/cv/{id}/password', [DocenteController::class, 'generarPasswordCV']);
     Route::get('/cvs', [DocenteController::class, 'listarCVS']);
     Route::get('/cv/{id}', [DocenteController::class, 'detalleCV']);
     Route::post('/descargar/documento', [DocenteController::class, 'descargarDocumento']);

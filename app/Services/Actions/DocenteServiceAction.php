@@ -11,6 +11,7 @@ use App\Services\Data\AsistenciaServiceData;
 use App\Utils;
 use Exception;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use stdClass;
@@ -200,6 +201,300 @@ class DocenteServiceAction
   }
 
   /**
+   * Normaliza el correo institucional.
+   *
+   * @param  mixed $correo
+   * @return string
+   */
+  public static function normalizarCorreo($correo): string
+  {
+    return strtolower(trim((string) $correo));
+  }
+
+  /**
+   * Genera una contrasena de 12 caracteres con mayusculas, minusculas y numeros.
+   * No incluye caracteres especiales.
+   *
+   * @param  int $length
+   * @return string
+   */
+  public static function generarPasswordSegura(int $length = 12): string
+  {
+    $mayusculas = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    $minusculas = 'abcdefghijkmnopqrstuvwxyz';
+    $numeros = '23456789';
+    $todos = $mayusculas . $minusculas . $numeros;
+
+    $password = $mayusculas[random_int(0, strlen($mayusculas) - 1)]
+      . $minusculas[random_int(0, strlen($minusculas) - 1)]
+      . $numeros[random_int(0, strlen($numeros) - 1)];
+
+    for ($i = 3; $i < $length; $i++) {
+      $password .= $todos[random_int(0, strlen($todos) - 1)];
+    }
+
+    $caracteres = str_split($password);
+
+    for ($i = count($caracteres) - 1; $i > 0; $i--) {
+      $j = random_int(0, $i);
+      $temporal = $caracteres[$i];
+      $caracteres[$i] = $caracteres[$j];
+      $caracteres[$j] = $temporal;
+    }
+
+    return implode('', $caracteres);
+  }
+
+  /**
+   * Genera y guarda un token temporal de acceso para el docente.
+   *
+   * @param  int $curriculumDocenteId
+   * @return string Token en texto plano que se entrega al frontend.
+   */
+  public static function generarTokenAcceso($curriculumDocenteId): string
+  {
+    $token = bin2hex(random_bytes(32));
+
+    DocenteRepoAction::actualizarCurriculum([
+      'access_token_hash' => hash('sha256', $token),
+      'access_token_expira' => now()->addHours(8)->format('Y-m-d H:i:s'),
+      'actualizacion_fecha' => now()->format('Y-m-d H:i:s'),
+    ], $curriculumDocenteId);
+
+    return $token;
+  }
+
+  /**
+   * Valida el token temporal del docente.
+   *
+   * @param  int $curriculumDocenteId
+   * @param  mixed $token
+   * @return bool
+   */
+  public static function validarTokenCV($curriculumDocenteId, $token): bool
+  {
+    $token = trim((string) $token);
+
+    if ($token === '') {
+      return false;
+    }
+
+    $curriculum = DocenteRepoData::obtenerCVPorId($curriculumDocenteId);
+
+    if (!$curriculum || empty($curriculum->access_token_hash)) {
+      return false;
+    }
+
+    if (!empty($curriculum->access_token_expira) && strtotime($curriculum->access_token_expira) < time()) {
+      return false;
+    }
+
+    return hash_equals($curriculum->access_token_hash, hash('sha256', $token));
+  }
+
+  /**
+   * Quita del curriculum los datos sensibles antes de enviarlo al frontend.
+   *
+   * @param  object|null $curriculum
+   * @return object|null
+   */
+  public static function limpiarCamposSensiblesCV($curriculum)
+  {
+    if (!$curriculum) {
+      return null;
+    }
+
+    $seguro = clone $curriculum;
+    $seguro->tiene_password = !empty($curriculum->password_hash);
+
+    unset($seguro->password_hash);
+    unset($seguro->access_token_hash);
+    unset($seguro->access_token_expira);
+
+    return $seguro;
+  }
+
+  /**
+   * Consulta un correo institucional. Si no existe, crea el expediente
+   * y devuelve una contrasena generada una sola vez.
+   *
+   * @param  string $correo
+   * @return stdClass
+   */
+  public static function consultarOCrearPorCorreo($correo)
+  {
+    $correo = self::normalizarCorreo($correo);
+
+    if ($correo === '') {
+      return (object) [
+        'status' => 422,
+        'mensaje' => 'El correo institucional es obligatorio.',
+      ];
+    }
+
+    $curriculum = DocenteRepoData::obtenerCVPorCorreo($correo);
+
+    if ($curriculum) {
+      $curriculumSeguro = self::limpiarCamposSensiblesCV($curriculum);
+
+      if (empty($curriculum->password_hash)) {
+        return (object) [
+          'status' => 200,
+          'estado' => 'sin_password',
+          'mensaje' => 'Tu expediente ya existe, pero aún no tiene contraseña. Contacta a soporte para que te la proporcionen.',
+          'curriculum' => $curriculumSeguro,
+        ];
+      }
+
+      return (object) [
+        'status' => 200,
+        'estado' => 'password_requerido',
+        'mensaje' => 'Ingresa tu contraseña para acceder a tu expediente.',
+        'curriculum' => $curriculumSeguro,
+      ];
+    }
+
+    $password = self::generarPasswordSegura();
+
+    $curriculumDocenteId = DocenteRepoAction::agregarCurriculum([
+      'correo_institucional' => $correo,
+      'password_hash' => Hash::make($password),
+      'status' => Constants::CV_STATUS_EN_CAPTURA,
+      'registro_fecha' => now()->format('Y-m-d H:i:s'),
+    ]);
+
+    $token = self::generarTokenAcceso($curriculumDocenteId);
+    $curriculum = DocenteRepoData::obtenerCVPorId($curriculumDocenteId);
+
+    return (object) [
+      'status' => 200,
+      'estado' => 'creado',
+      'mensaje' => 'Creamos tu expediente de currículum. Guarda tu contraseña antes de continuar.',
+      'password' => $password,
+      'token' => $token,
+      'curriculum' => self::limpiarCamposSensiblesCV($curriculum),
+      'documentos' => [],
+      'faltantes' => self::obtenerFaltantesCV($curriculum),
+    ];
+  }
+
+  /**
+   * Valida correo y contrasena para abrir un expediente existente.
+   *
+   * @param  string $correo
+   * @param  string $password
+   * @return stdClass
+   */
+  public static function accederPorCorreo($correo, $password)
+  {
+    $correo = self::normalizarCorreo($correo);
+    $curriculum = DocenteRepoData::obtenerCVPorCorreo($correo);
+
+    if (!$curriculum) {
+      return (object) [
+        'status' => 404,
+        'mensaje' => 'No se encontró un expediente con ese correo institucional.',
+      ];
+    }
+
+    if (empty($curriculum->password_hash)) {
+      return (object) [
+        'status' => 409,
+        'estado' => 'sin_password',
+        'mensaje' => 'Tu expediente aún no tiene contraseña. Contacta a soporte para que te la proporcionen.',
+      ];
+    }
+
+    if (!Hash::check((string) $password, $curriculum->password_hash)) {
+      return (object) [
+        'status' => 401,
+        'mensaje' => 'Correo o contraseña incorrectos.',
+      ];
+    }
+
+    $token = self::generarTokenAcceso($curriculum->curriculum_docente_id);
+    $curriculum = DocenteRepoData::obtenerCVPorId($curriculum->curriculum_docente_id);
+
+    return (object) [
+      'status' => 200,
+      'estado' => 'ok',
+      'mensaje' => 'Acceso correcto.',
+      'token' => $token,
+      'curriculum' => self::limpiarCamposSensiblesCV($curriculum),
+      'documentos' => DocenteRepoData::obtenerDocumentosActivosCV($curriculum->curriculum_docente_id),
+      'faltantes' => self::obtenerFaltantesCV($curriculum),
+    ];
+  }
+
+  /**
+   * Genera o restablece la contrasena de un expediente (accion del admin).
+   *
+   * @param  int $curriculumDocenteId
+   * @return stdClass
+   */
+  public static function generarPasswordCV($curriculumDocenteId)
+  {
+    $curriculum = DocenteRepoData::obtenerCVPorId($curriculumDocenteId);
+
+    if (!$curriculum) {
+      return (object) [
+        'status' => 404,
+        'mensaje' => 'No se encontró el expediente.',
+      ];
+    }
+
+    $password = self::generarPasswordSegura();
+
+    DocenteRepoAction::actualizarCurriculum([
+      'password_hash' => Hash::make($password),
+      'access_token_hash' => null,
+      'access_token_expira' => null,
+      'actualizacion_fecha' => now()->format('Y-m-d H:i:s'),
+    ], $curriculumDocenteId);
+
+    $curriculum = DocenteRepoData::obtenerCVPorId($curriculumDocenteId);
+
+    return (object) [
+      'status' => 200,
+      'mensaje' => 'Contraseña generada correctamente.',
+      'password' => $password,
+      'curriculum' => self::limpiarCamposSensiblesCV($curriculum),
+    ];
+  }
+
+  /**
+   * Reabre un expediente cerrado por el admin.
+   *
+   * @param  int $curriculumDocenteId
+   * @return stdClass
+   */
+  public static function reabrirCV($curriculumDocenteId)
+  {
+    $curriculum = DocenteRepoData::obtenerCVPorId($curriculumDocenteId);
+
+    if (!$curriculum) {
+      return (object) [
+        'status' => 404,
+        'mensaje' => 'No se encontró el expediente.',
+      ];
+    }
+
+    DocenteRepoAction::actualizarCurriculum([
+      'status' => Constants::CV_STATUS_EN_CAPTURA,
+      'finalizado_fecha' => null,
+      'actualizacion_fecha' => now()->format('Y-m-d H:i:s'),
+    ], $curriculumDocenteId);
+
+    $curriculum = DocenteRepoData::obtenerCVPorId($curriculumDocenteId);
+
+    return (object) [
+      'status' => 200,
+      'mensaje' => 'Currículum reabierto correctamente.',
+      'curriculum' => self::limpiarCamposSensiblesCV($curriculum),
+    ];
+  }
+
+  /**
    * Consulta un expediente por numero de celular.
    *
    * @param  string $celular
@@ -219,7 +514,7 @@ class DocenteServiceAction
 
     return [
       'estado_captura' => self::estadoCapturaCV($curriculum->status ?? null),
-      'curriculum' => $curriculum,
+      'curriculum' => self::limpiarCamposSensiblesCV($curriculum),
       'documentos' => DocenteRepoData::obtenerDocumentosActivosCV($curriculum->curriculum_docente_id),
     ];
   }
@@ -242,7 +537,7 @@ class DocenteServiceAction
     $curriculum->estado_captura = self::estadoCapturaCV($curriculum->status ?? null);
     $curriculum->faltantes = self::obtenerFaltantesCV($curriculum);
 
-    return $curriculum;
+    return self::limpiarCamposSensiblesCV($curriculum);
   }
 
   /**
@@ -288,9 +583,9 @@ class DocenteServiceAction
   }
 
   /**
-   * Guarda el avance de un curriculum.
-   * Si no se recibe id, busca por celular para actualizar en lugar de duplicar.
-   * Si el expediente ya fue enviado a revision, no permite escribir.
+   * Guarda los cambios de un curriculum.
+   * El expediente ya existe porque se crea al validar el correo institucional.
+   * El docente puede actualizarlo siempre, aunque el admin lo haya cerrado.
    *
    * @param  array $datos
    * @param  int|null $curriculumDocenteId
@@ -299,15 +594,8 @@ class DocenteServiceAction
   public static function guardarCV(array $datos, $curriculumDocenteId = null)
   {
     $datos['celular'] = preg_replace('/\D+/', '', (string) ($datos['celular'] ?? ''));
+    $datos['correoInstitucional'] = self::normalizarCorreo($datos['correoInstitucional'] ?? '');
 
-    if ($datos['celular'] === '') {
-      return (object) [
-        'status' => 422,
-        'mensaje' => 'El número de celular es obligatorio.',
-      ];
-    }
-
-    $existentePorCelular = DocenteRepoData::obtenerCVPorCelular($datos['celular']);
     $curriculumActual = null;
 
     if ($curriculumDocenteId) {
@@ -320,38 +608,24 @@ class DocenteServiceAction
         ];
       }
 
-      if (self::esCVFinalizado($curriculumActual->status ?? null)) {
-        return (object) [
-          'status' => 409,
-          'mensaje' => 'Este curriculum ya fue enviado a revisión y ya no puede modificarse.',
-          'estado_captura' => 'completado',
-          'curriculum' => $curriculumActual,
-          'documentos' => DocenteRepoData::obtenerDocumentosActivosCV($curriculumActual->curriculum_docente_id),
-        ];
-      }
+      $correoActual = self::normalizarCorreo($curriculumActual->correo_institucional ?? '');
 
       if (
-        $existentePorCelular &&
-        (int) $existentePorCelular->curriculum_docente_id !== (int) $curriculumDocenteId
+        $datos['correoInstitucional'] !== '' &&
+        $datos['correoInstitucional'] !== $correoActual
       ) {
-        return (object) [
-          'status' => 409,
-          'mensaje' => 'El número de celular ya está registrado en otro expediente.',
-        ];
-      }
-    } elseif ($existentePorCelular) {
-      if (self::esCVFinalizado($existentePorCelular->status ?? null)) {
-        return (object) [
-          'status' => 409,
-          'mensaje' => 'Este curriculum ya fue enviado a revisión y ya no puede modificarse.',
-          'estado_captura' => 'completado',
-          'curriculum' => $existentePorCelular,
-          'documentos' => DocenteRepoData::obtenerDocumentosActivosCV($existentePorCelular->curriculum_docente_id),
-        ];
-      }
+        $otroExpediente = DocenteRepoData::obtenerCVPorCorreo($datos['correoInstitucional']);
 
-      $curriculumDocenteId = $existentePorCelular->curriculum_docente_id;
-      $curriculumActual = $existentePorCelular;
+        if (
+          $otroExpediente &&
+          (int) $otroExpediente->curriculum_docente_id !== (int) $curriculumDocenteId
+        ) {
+          return (object) [
+            'status' => 409,
+            'mensaje' => 'El correo institucional ya está registrado en otro expediente.',
+          ];
+        }
+      }
     }
 
     try {
@@ -378,7 +652,7 @@ class DocenteServiceAction
       Log::error('Error al guardar curriculum: ' . $th->getMessage());
       return (object) [
         'status' => 300,
-        'mensaje' => 'Error al guardar el avance del curriculum.',
+        'mensaje' => 'Error al guardar los cambios del currículum.',
       ];
     }
 
@@ -386,15 +660,14 @@ class DocenteServiceAction
 
     return (object) [
       'status' => 200,
-      'mensaje' => 'Avance guardado correctamente.',
+      'mensaje' => 'Cambios guardados correctamente.',
       'curriculum_docente_id' => $curriculumDocenteId,
       'estado_captura' => self::estadoCapturaCV($curriculum->status ?? null),
-      'curriculum' => $curriculum,
+      'curriculum' => self::limpiarCamposSensiblesCV($curriculum),
       'documentos' => DocenteRepoData::obtenerDocumentosActivosCV($curriculumDocenteId),
       'faltantes' => self::obtenerFaltantesCV($curriculum),
     ];
   }
-
   /**
    * Envia el curriculum a revision y lo bloquea para el docente.
    *
@@ -417,7 +690,7 @@ class DocenteServiceAction
         'status' => 409,
         'mensaje' => 'Este curriculum ya fue enviado a revisión.',
         'estado_captura' => 'completado',
-        'curriculum' => $curriculum,
+        'curriculum' => self::limpiarCamposSensiblesCV($curriculum),
         'documentos' => DocenteRepoData::obtenerDocumentosActivosCV($curriculumDocenteId),
         'faltantes' => [],
       ];
@@ -454,7 +727,7 @@ class DocenteServiceAction
       'status' => 200,
       'mensaje' => 'Curriculum enviado a revisión correctamente.',
       'estado_captura' => 'completado',
-      'curriculum' => $curriculum,
+      'curriculum' => self::limpiarCamposSensiblesCV($curriculum),
       'documentos' => DocenteRepoData::obtenerDocumentosActivosCV($curriculumDocenteId),
       'faltantes' => [],
     ];

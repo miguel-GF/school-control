@@ -36,11 +36,25 @@ CALL curriculum_add_column_if_missing(
   'ALTER TABLE curriculum_docentes_archivos ADD COLUMN ruta VARCHAR(200) NULL'
 );
 
+-- 3. Credenciales de acceso por correo institucional.
+CALL curriculum_add_column_if_missing(
+  'ALTER TABLE curriculum_docentes ADD COLUMN password_hash VARCHAR(255) NULL AFTER correo_institucional'
+);
+
+CALL curriculum_add_column_if_missing(
+  'ALTER TABLE curriculum_docentes ADD COLUMN access_token_hash VARCHAR(64) NULL AFTER password_hash'
+);
+
+CALL curriculum_add_column_if_missing(
+  'ALTER TABLE curriculum_docentes ADD COLUMN access_token_expira TIMESTAMP NULL AFTER access_token_hash'
+);
+
 DROP PROCEDURE IF EXISTS curriculum_add_column_if_missing;
 
--- 3. Permitir guardar avances parciales.
+-- 4. Permitir guardar avances parciales.
 --    Esta seccion se puede ejecutar varias veces sin problema.
 ALTER TABLE curriculum_docentes
+  MODIFY COLUMN numero_celular VARCHAR(20) NULL,
   MODIFY COLUMN nombre VARCHAR(220) NULL,
   MODIFY COLUMN fecha_nacimiento DATE NULL,
   MODIFY COLUMN ciudad VARCHAR(30) NULL,

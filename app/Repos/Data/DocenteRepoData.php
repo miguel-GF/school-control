@@ -156,6 +156,30 @@ class DocenteRepoData
   }
 
   /**
+   * Busca el expediente mas reciente asociado a un correo institucional.
+   * Si hay duplicados historicos, prioriza el que ya tiene contrasena.
+   *
+   * @param  string $correo
+   * @return object|null
+   */
+  public static function obtenerCVPorCorreo(string $correo)
+  {
+    $correoNormalizado = strtolower(trim($correo));
+
+    if ($correoNormalizado === '') {
+      return null;
+    }
+
+    return DB::table('curriculum_docentes')
+      ->select('*')
+      ->whereRaw("LOWER(TRIM(COALESCE(correo_institucional, ''))) = ?", [$correoNormalizado])
+      ->whereRaw("LOWER(COALESCE(status, 'activo')) <> ?", [strtolower(Constants::CV_STATUS_BAJA)])
+      ->orderByRaw('CASE WHEN password_hash IS NULL THEN 1 ELSE 0 END')
+      ->orderByDesc('curriculum_docente_id')
+      ->first();
+  }
+
+  /**
    * Lista los documentos activos (sin el contenido binario) de un curriculum.
    *
    * @param  int $curriculumDocenteId

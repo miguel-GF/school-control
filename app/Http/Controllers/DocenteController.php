@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Constants;
+use App\Http\Requests\DocenteAccesoCVRequest;
+use App\Http\Requests\DocenteCorreoCVRequest;
 use App\Http\Requests\DocenteGuardarCVRequest;
 use App\Http\Requests\DocentePasarAsistenciaRequest;
 use App\Jobs\RecuperarArchivosCurriculums;
@@ -305,6 +307,108 @@ class DocenteController extends Controller
   }
 
   /**
+   * Valida el correo institucional. Si no existe, crea el expediente
+   * y devuelve una contrasena generada una sola vez.
+   */
+  public function consultarOCrearPorCorreo(DocenteCorreoCVRequest $request)
+  {
+    try {
+      $res = DocenteServiceAction::consultarOCrearPorCorreo($request->input('correo'));
+
+      return response([
+        'mensaje' => $res->mensaje,
+        'status' => $res->status,
+        'estado' => $res->estado ?? null,
+        'password' => $res->password ?? null,
+        'token' => $res->token ?? null,
+        'curriculum' => $res->curriculum ?? null,
+        'documentos' => $res->documentos ?? [],
+        'faltantes' => $res->faltantes ?? [],
+      ]);
+    } catch (\Throwable $th) {
+      Log::error('Error al consultar correo de curriculum: ' . $th->getMessage());
+      return response([
+        'mensaje' => 'Error al consultar el correo institucional.',
+        'status' => 300,
+      ]);
+    }
+  }
+
+  /**
+   * Valida correo y contrasena para abrir un expediente existente.
+   */
+  public function accederPorCorreo(DocenteAccesoCVRequest $request)
+  {
+    try {
+      $res = DocenteServiceAction::accederPorCorreo(
+        $request->input('correo'),
+        $request->input('password')
+      );
+
+      return response([
+        'mensaje' => $res->mensaje,
+        'status' => $res->status,
+        'estado' => $res->estado ?? null,
+        'token' => $res->token ?? null,
+        'curriculum' => $res->curriculum ?? null,
+        'documentos' => $res->documentos ?? [],
+        'faltantes' => $res->faltantes ?? [],
+      ]);
+    } catch (\Throwable $th) {
+      Log::error('Error al acceder al curriculum: ' . $th->getMessage());
+      return response([
+        'mensaje' => 'Error al acceder al expediente.',
+        'status' => 300,
+      ]);
+    }
+  }
+
+  /**
+   * Genera o restablece la contrasena de un expediente (accion del admin).
+   */
+  public function generarPasswordCV($id)
+  {
+    try {
+      $res = DocenteServiceAction::generarPasswordCV($id);
+
+      return response([
+        'mensaje' => $res->mensaje,
+        'status' => $res->status,
+        'password' => $res->password ?? null,
+        'curriculum' => $res->curriculum ?? null,
+      ]);
+    } catch (\Throwable $th) {
+      Log::error('Error al generar password de curriculum: ' . $th->getMessage());
+      return response([
+        'mensaje' => 'Error al generar la contraseña.',
+        'status' => 300,
+      ]);
+    }
+  }
+
+  /**
+   * Reabre un expediente cerrado por el admin.
+   */
+  public function reabrirCV($id)
+  {
+    try {
+      $res = DocenteServiceAction::reabrirCV($id);
+
+      return response([
+        'mensaje' => $res->mensaje,
+        'status' => $res->status,
+        'curriculum' => $res->curriculum ?? null,
+      ]);
+    } catch (\Throwable $th) {
+      Log::error('Error al reabrir curriculum: ' . $th->getMessage());
+      return response([
+        'mensaje' => 'Error al reabrir el expediente.',
+        'status' => 300,
+      ]);
+    }
+  }
+
+  /**
    * Crea o actualiza un curriculum (guardar avance).
    * Si el celular ya existe, actualiza el expediente en lugar de duplicarlo.
    */
@@ -318,6 +422,15 @@ class DocenteController extends Controller
    */
   public function actualizarCV(DocenteGuardarCVRequest $request, $id)
   {
+    $token = $request->header('X-CV-Token');
+
+    if (!DocenteServiceAction::validarTokenCV($id, $token)) {
+      return response([
+        'mensaje' => 'Tu sesión expiró. Vuelve a ingresar con tu correo y contraseña.',
+        'status' => 401,
+      ], 401);
+    }
+
     return $this->responderGuardadoCV($request, $id);
   }
 
@@ -383,11 +496,18 @@ class DocenteController extends Controller
         ->orderByDesc('registro_fecha')
         ->orderByDesc('curriculum_docente_id');
 
-      Log::info($query->get()->toArray());
+      $curriculums = $query->get()->map(function ($curriculum) {
+        $curriculum->tiene_password = !empty($curriculum->password_hash);
+        unset($curriculum->password_hash);
+        unset($curriculum->access_token_hash);
+        unset($curriculum->access_token_expira);
+
+        return $curriculum;
+      })->values()->toArray();
 
       return response([
         'mensaje' => 'Curriculums listados correctamente',
-        'curriculums' => $query->get()->toArray(),
+        'curriculums' => $curriculums,
         'status' => 200,
       ]);
     } catch (\Throwable $th) {

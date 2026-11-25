@@ -26,7 +26,7 @@ class DocenteGuardarCVRequest extends FormRequest
   public function rules(): array
   {
     return [
-      'celular' => 'required|string|max:20',
+      'celular' => 'nullable|string|max:20',
       'nombre' => 'nullable|string|max:220',
       'fechaNacimiento' => 'nullable|date_format:Y-m-d|before:today',
       'ciudad' => 'nullable|string|max:30',
