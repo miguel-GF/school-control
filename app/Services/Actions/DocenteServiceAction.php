@@ -534,11 +534,80 @@ class DocenteServiceAction
       return null;
     }
 
-    $curriculum->documentos = DocenteRepoData::obtenerDocumentosActivosCV($curriculumDocenteId);
+    $documentos = DocenteRepoData::obtenerDocumentosActivosCV($curriculumDocenteId);
+    $tiposDocumentos = array_map(function ($documento) {
+      return $documento->tipo;
+    }, $documentos);
+
+    $curriculum->documentos = $documentos;
     $curriculum->estado_captura = self::estadoCapturaCV($curriculum->status ?? null);
+
+    $estados = self::estadosCV($curriculum);
+    $curriculum->estado_global = $estados['global'];
+    $curriculum->estado_expediente = $estados['expediente'];
+    $curriculum->porcentaje_avance = self::calcularPorcentajeAvanceCV($curriculum, $tiposDocumentos);
     $curriculum->faltantes = self::obtenerFaltantesCV($curriculum);
 
     return self::limpiarCamposSensiblesCV($curriculum);
+  }
+
+  /**
+   * Separa el estado global del expediente y el estado de apertura/cierre.
+   *
+   * - global: Activo | Baja (status del registro)
+   * - expediente: Abierto | Cerrado (si ya se finalizo)
+   *
+   * @param  object|null $curriculum
+   * @return array
+   */
+  public static function estadosCV($curriculum): array
+  {
+    $status = strtolower(trim((string) ($curriculum->status ?? '')));
+    $finalizado = self::esCVFinalizado($status) || !empty($curriculum->finalizado_fecha);
+
+    return [
+      'global' => $status === strtolower(Constants::CV_STATUS_BAJA) ? 'Baja' : 'Activo',
+      'expediente' => $finalizado ? 'Cerrado' : 'Abierto',
+    ];
+  }
+
+  /**
+   * Calcula el porcentaje de avance con la misma regla que usa el docente
+   * en el formulario: campos obligatorios + documentos obligatorios.
+   *
+   * @param  object|null $curriculum
+   * @param  array $tiposDocumentos Tipos de documentos activos del expediente.
+   * @return int
+   */
+  public static function calcularPorcentajeAvanceCV($curriculum, array $tiposDocumentos): int
+  {
+    if (!$curriculum) {
+      return 0;
+    }
+
+    $campos = self::camposRequeridosCV();
+    $documentos = self::documentosRequeridosCV();
+    $total = count($campos) + count($documentos);
+
+    if ($total === 0) {
+      return 0;
+    }
+
+    $completos = 0;
+
+    foreach ($campos as $campo => $label) {
+      $valor = $curriculum->{$campo} ?? null;
+      $vacio = is_string($valor) ? trim($valor) === '' : empty($valor);
+
+      if (!$vacio) {
+        $completos++;
+      }
+    }
+
+    $tiposPresentes = array_unique($tiposDocumentos);
+    $completos += count(array_intersect(array_keys($documentos), $tiposPresentes));
+
+    return (int) round(($completos / $total) * 100);
   }
 
   /**

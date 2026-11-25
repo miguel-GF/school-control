@@ -497,32 +497,37 @@ class DocenteController extends Controller
         ->orderByDesc('curriculum_docente_id');
 
       $curriculums = $query->get();
+      $idsCurriculums = $curriculums->pluck('curriculum_docente_id')->all();
 
-      $fotos = DB::table('curriculum_docentes_archivos')
+      $documentos = DB::table('curriculum_docentes_archivos')
         ->select(
           'curriculum_docente_archivo_id',
           'curriculum_docente_id',
+          'tipo',
           'nombre',
           'extension',
           'registro_fecha'
         )
-        ->where('tipo', Constants::TIPO_ARCHIVO_FOTO_DOCENTE)
-        ->whereIn('curriculum_docente_id', $curriculums->pluck('curriculum_docente_id')->all())
+        ->whereIn('curriculum_docente_id', $idsCurriculums)
         ->whereRaw("LOWER(COALESCE(status, 'activo')) <> ?", [strtolower(Constants::CV_STATUS_BAJA)])
         ->orderByDesc('curriculum_docente_archivo_id')
-        ->get();
+        ->get()
+        ->groupBy('curriculum_docente_id');
 
-      $fotoPorCurriculum = [];
-      foreach ($fotos as $foto) {
-        if (!isset($fotoPorCurriculum[$foto->curriculum_docente_id])) {
-          $fotoPorCurriculum[$foto->curriculum_docente_id] = $foto;
-        }
-      }
+      $curriculums = $curriculums->map(function ($curriculum) use ($documentos) {
+        $documentosCurriculum = $documentos->get($curriculum->curriculum_docente_id, collect());
+        $foto = $documentosCurriculum->firstWhere('tipo', Constants::TIPO_ARCHIVO_FOTO_DOCENTE);
+        $tiposDocumentos = $documentosCurriculum->pluck('tipo')->unique()->values()->all();
+        $estados = DocenteServiceAction::estadosCV($curriculum);
 
-      $curriculums = $curriculums->map(function ($curriculum) use ($fotoPorCurriculum) {
         $curriculum->tiene_password = !empty($curriculum->password_hash);
-        $curriculum->foto = $fotoPorCurriculum[$curriculum->curriculum_docente_id] ?? null;
-        $curriculum->tiene_foto = !empty($curriculum->foto);
+        $curriculum->foto = $foto ?: null;
+        $curriculum->tiene_foto = !empty($foto);
+        $curriculum->estado_global = $estados['global'];
+        $curriculum->estado_expediente = $estados['expediente'];
+        $curriculum->porcentaje_avance =
+          DocenteServiceAction::calcularPorcentajeAvanceCV($curriculum, $tiposDocumentos);
+
         unset($curriculum->password_hash);
         unset($curriculum->access_token_hash);
         unset($curriculum->access_token_expira);
