@@ -308,6 +308,10 @@ class DocenteServiceAction
     $seguro = clone $curriculum;
     $seguro->tiene_password = !empty($curriculum->password_hash);
 
+    $estados = self::estadosCV($curriculum);
+    $seguro->estado_global = $estados['global'];
+    $seguro->estado_expediente = $estados['expediente'];
+
     unset($seguro->password_hash);
     unset($seguro->access_token_hash);
     unset($seguro->access_token_expira);
@@ -655,7 +659,7 @@ class DocenteServiceAction
   /**
    * Guarda los cambios de un curriculum.
    * El expediente ya existe porque se crea al validar el correo institucional.
-   * El docente puede actualizarlo siempre, aunque el admin lo haya cerrado.
+   * Si el admin cerro el expediente, el docente solo puede consultarlo.
    *
    * @param  array $datos
    * @param  int|null $curriculumDocenteId
@@ -675,6 +679,15 @@ class DocenteServiceAction
         return (object) [
           'status' => 404,
           'mensaje' => 'No se encontró el expediente que intentas actualizar.',
+        ];
+      }
+
+      if (self::esCVFinalizado($curriculumActual->status ?? null) || !empty($curriculumActual->finalizado_fecha)) {
+        return (object) [
+          'status' => 423,
+          'mensaje' => 'Tu expediente está cerrado. Puedes consultar tu información, pero no realizar cambios. Contacta a soporte para que lo reabran.',
+          'curriculum' => self::limpiarCamposSensiblesCV($curriculumActual),
+          'documentos' => DocenteRepoData::obtenerDocumentosActivosCV($curriculumDocenteId),
         ];
       }
 
