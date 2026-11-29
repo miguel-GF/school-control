@@ -1,53 +1,52 @@
 -- ============================================================
 -- LIBERACIÓN 2026-11-29 · CURRÍCULUM DOCENTE
 --
--- Ejecutar directamente en la base de datos a la que ya estás
--- conectado. No configura IP, usuario ni base de datos.
+-- Versión segura para ejecutar aunque ya existan columnas.
+-- MySQL no tiene "ADD COLUMN IF NOT EXISTS"; este procedimiento
+-- ignora los errores:
+--   1060 = columna duplicada
+--   1061 = índice duplicado
 --
+-- Ejecutar directamente en la base de datos ya conectada.
 -- MySQL 5.7+ / 8.0
---
--- IMPORTANTE:
--- MySQL NO soporta "ADD COLUMN IF NOT EXISTS".
--- Si alguna columna ya existe, devolverá el error 1060
--- (Duplicate column name). Puedes ignorarlo y continuar con la
--- siguiente instrucción.
--- Si el índice ya existe, devolverá el error 1061
--- (Duplicate key name). También puedes ignorarlo.
---
--- Recomendado: respaldo de las tablas antes de ejecutar.
 -- ============================================================
 
+DROP PROCEDURE IF EXISTS cv_agregar_columnas;
+
+DELIMITER $$
+CREATE PROCEDURE cv_agregar_columnas()
+BEGIN
+  DECLARE CONTINUE HANDLER FOR 1060 BEGIN END;
+  DECLARE CONTINUE HANDLER FOR 1061 BEGIN END;
+
+  -- Compatibilidad
+  ALTER TABLE curriculum_docentes ADD COLUMN correo_institucional VARCHAR(150) NULL;
+  ALTER TABLE curriculum_docentes ADD COLUMN comentarios TEXT NULL;
+  ALTER TABLE curriculum_docentes_archivos ADD COLUMN descripcion TEXT NULL;
+
+  -- Acceso del docente
+  ALTER TABLE curriculum_docentes ADD COLUMN password_hash VARCHAR(255) NULL;
+  ALTER TABLE curriculum_docentes ADD COLUMN access_token_hash VARCHAR(64) NULL;
+  ALTER TABLE curriculum_docentes ADD COLUMN access_token_expira TIMESTAMP NULL;
+
+  -- Cierre del expediente
+  ALTER TABLE curriculum_docentes ADD COLUMN finalizado_fecha TIMESTAMP NULL;
+
+  -- Ruta de archivos (foto y documentos)
+  ALTER TABLE curriculum_docentes_archivos ADD COLUMN ruta VARCHAR(200) NULL;
+
+  -- Índice de búsqueda por correo
+  ALTER TABLE curriculum_docentes ADD INDEX idx_curriculum_correo_institucional (correo_institucional);
+END$$
+DELIMITER ;
+
+CALL cv_agregar_columnas();
+DROP PROCEDURE IF EXISTS cv_agregar_columnas;
+
 
 -- ------------------------------------------------------------
--- 1. Acceso del docente (contraseña y token temporal)
--- ------------------------------------------------------------
-ALTER TABLE curriculum_docentes
-  ADD COLUMN password_hash VARCHAR(255) NULL;
-
-ALTER TABLE curriculum_docentes
-  ADD COLUMN access_token_hash VARCHAR(64) NULL;
-
-ALTER TABLE curriculum_docentes
-  ADD COLUMN access_token_expira TIMESTAMP NULL;
-
-
--- ------------------------------------------------------------
--- 2. Cierre del expediente
--- ------------------------------------------------------------
-ALTER TABLE curriculum_docentes
-  ADD COLUMN finalizado_fecha TIMESTAMP NULL;
-
-
--- ------------------------------------------------------------
--- 3. Ruta física de archivos (foto y documentos)
--- ------------------------------------------------------------
-ALTER TABLE curriculum_docentes_archivos
-  ADD COLUMN ruta VARCHAR(200) NULL;
-
-
--- ------------------------------------------------------------
--- 4. Permitir guardados parciales (campos opcionales)
---    Esta instrucción se puede repetir sin problema.
+-- Campos opcionales para guardados parciales.
+-- Esta instrucción se puede repetir sin problema.
 -- ------------------------------------------------------------
 ALTER TABLE curriculum_docentes
   MODIFY COLUMN numero_celular VARCHAR(20) NULL,
@@ -68,14 +67,7 @@ ALTER TABLE curriculum_docentes
 
 
 -- ------------------------------------------------------------
--- 5. Índice para buscar por correo institucional
--- ------------------------------------------------------------
-ALTER TABLE curriculum_docentes
-  ADD INDEX idx_curriculum_correo_institucional (correo_institucional);
-
-
--- ------------------------------------------------------------
--- 6. Verificación
+-- Verificación
 -- ------------------------------------------------------------
 SHOW COLUMNS FROM curriculum_docentes
   WHERE Field IN (
@@ -88,7 +80,7 @@ SHOW COLUMNS FROM curriculum_docentes
   );
 
 SHOW COLUMNS FROM curriculum_docentes_archivos
-  WHERE Field IN ('ruta');
+  WHERE Field IN ('ruta', 'descripcion');
 
 SHOW INDEX FROM curriculum_docentes
   WHERE Key_name = 'idx_curriculum_correo_institucional';
