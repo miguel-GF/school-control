@@ -4,9 +4,9 @@
 
 UPDATE curriculum_docentes c
 SET
-  c.status = 'Activo',
-  c.finalizado_fecha = NULL,
-  c.actualizacion_fecha = NOW()
+  status = 'Activo',
+  finalizado_fecha = NULL,
+  actualizacion_fecha = NOW()
 WHERE (
     LOWER(COALESCE(c.status, '')) IN ('completado', 'finalizado', 'cerrado')
     OR c.finalizado_fecha IS NOT NULL
