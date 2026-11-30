@@ -32,6 +32,9 @@ BEGIN
   -- Cierre del expediente
   ALTER TABLE curriculum_docentes ADD COLUMN finalizado_fecha TIMESTAMP NULL;
 
+  -- Histórico: 1 = oculto del listado activo
+  ALTER TABLE curriculum_docentes ADD COLUMN historico TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = registro historico; no se muestra en el listado activo';
+
   -- Ruta de archivos (foto y documentos)
   ALTER TABLE curriculum_docentes_archivos ADD COLUMN ruta VARCHAR(200) NULL;
 
@@ -42,6 +45,16 @@ DELIMITER ;
 
 CALL cv_agregar_columnas();
 DROP PROCEDURE IF EXISTS cv_agregar_columnas;
+
+
+-- ------------------------------------------------------------
+-- Marcar como históricos los expedientes que ya están de baja.
+-- Los que tengan historico = 0 sí se muestran en el listado.
+-- ------------------------------------------------------------
+UPDATE curriculum_docentes
+SET historico = 1
+WHERE LOWER(COALESCE(status, '')) = 'baja'
+  AND COALESCE(historico, 0) = 0;
 
 
 -- ------------------------------------------------------------
@@ -76,7 +89,8 @@ SHOW COLUMNS FROM curriculum_docentes
     'access_token_hash',
     'access_token_expira',
     'numero_celular',
-    'correo_institucional'
+    'correo_institucional',
+    'historico'
   );
 
 SHOW COLUMNS FROM curriculum_docentes_archivos

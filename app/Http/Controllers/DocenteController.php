@@ -21,6 +21,7 @@ use App\Utils;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 class DocenteController extends Controller
@@ -489,12 +490,18 @@ class DocenteController extends Controller
   public function listarCVS(Request $request)
   {
     try {
-      // $datos = $request->all();
+      $tieneHistorico = Schema::hasColumn('curriculum_docentes', 'historico');
 
       $query = DB::table('curriculum_docentes')
         ->select('*')
         ->orderByDesc('registro_fecha')
         ->orderByDesc('curriculum_docente_id');
+
+      // Solo se muestran los que no están marcados como históricos.
+      // Activos y bajas con historico = 0 sí se muestran.
+      if ($tieneHistorico) {
+        $query->whereRaw('COALESCE(historico, 0) = 0');
+      }
 
       $curriculums = $query->get();
       $idsCurriculums = $curriculums->pluck('curriculum_docente_id')->all();
@@ -514,7 +521,7 @@ class DocenteController extends Controller
         ->get()
         ->groupBy('curriculum_docente_id');
 
-      $curriculums = $curriculums->map(function ($curriculum) use ($documentos) {
+      $curriculums = $curriculums->map(function ($curriculum) use ($documentos, $tieneHistorico) {
         $documentosCurriculum = $documentos->get($curriculum->curriculum_docente_id, collect());
         $foto = $documentosCurriculum->firstWhere('tipo', Constants::TIPO_ARCHIVO_FOTO_DOCENTE);
         $tiposDocumentos = $documentosCurriculum->pluck('tipo')->unique()->values()->all();
@@ -523,6 +530,7 @@ class DocenteController extends Controller
         $curriculum->tiene_password = !empty($curriculum->password_hash);
         $curriculum->foto = $foto ?: null;
         $curriculum->tiene_foto = !empty($foto);
+        $curriculum->historico = $tieneHistorico ? (bool) ($curriculum->historico ?? false) : false;
         $curriculum->estado_global = $estados['global'];
         $curriculum->estado_expediente = $estados['expediente'];
         $curriculum->porcentaje_avance =
