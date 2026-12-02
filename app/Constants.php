@@ -7,6 +7,8 @@ class Constants
   const ACTIVO_STATUS = "ACTIVO";
   const BAJA_STATUS = "BAJA";
   const ERROR_DATOS_INVALIDOS = 422;
+  // Valor de usuarios.tipo que puede entrar a capturar su curriculum
+  const TIPO_USUARIO_DOCENTE = 'Docente';
   // Estados del expediente de curriculum del docente
   const CV_STATUS_EN_CAPTURA = 'Activo';
   const CV_STATUS_COMPLETADO = 'Completado';

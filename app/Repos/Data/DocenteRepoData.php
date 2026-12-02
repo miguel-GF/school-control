@@ -156,8 +156,32 @@ class DocenteRepoData
   }
 
   /**
+   * Usuarios docentes activos (tabla usuarios) con ese correo.
+   * Devuelve todos porque hay correos repetidos en usuarios.
+   *
+   * @param  string $correo
+   * @return \Illuminate\Support\Collection
+   */
+  public static function obtenerUsuariosDocentesPorCorreo(string $correo)
+  {
+    $correoNormalizado = strtolower(trim($correo));
+
+    if ($correoNormalizado === '') {
+      return collect();
+    }
+
+    return DB::table('usuarios')
+      ->select('idusuarios', 'correo', 'password', 'nombre')
+      ->whereRaw("LOWER(TRIM(COALESCE(correo, ''))) = ?", [$correoNormalizado])
+      ->whereRaw("LOWER(TRIM(COALESCE(tipo, ''))) = ?", [strtolower(Constants::TIPO_USUARIO_DOCENTE)])
+      ->whereRaw("UPPER(TRIM(COALESCE(status, ''))) = ?", [Constants::ACTIVO_STATUS])
+      ->orderBy('idusuarios')
+      ->get();
+  }
+
+  /**
    * Busca el expediente mas reciente asociado a un correo institucional.
-   * Si hay duplicados historicos, prioriza el que ya tiene contrasena.
+   * Si hay duplicados historicos, prioriza el cerrado y luego el mas reciente.
    *
    * @param  string $correo
    * @return object|null
@@ -174,7 +198,7 @@ class DocenteRepoData
       ->select('*')
       ->whereRaw("LOWER(TRIM(COALESCE(correo_institucional, ''))) = ?", [$correoNormalizado])
       ->whereRaw("LOWER(COALESCE(status, 'activo')) <> ?", [strtolower(Constants::CV_STATUS_BAJA)])
-      ->orderByRaw('CASE WHEN password_hash IS NULL THEN 1 ELSE 0 END')
+      ->orderByRaw("CASE WHEN LOWER(COALESCE(status, 'activo')) = 'completado' THEN 0 ELSE 1 END")
       ->orderByDesc('curriculum_docente_id')
       ->first();
   }

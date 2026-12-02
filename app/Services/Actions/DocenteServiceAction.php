@@ -11,7 +11,6 @@ use App\Services\Data\AsistenciaServiceData;
 use App\Utils;
 use Exception;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use stdClass;
@@ -213,40 +212,6 @@ class DocenteServiceAction
   }
 
   /**
-   * Genera una contrasena de 12 caracteres con mayusculas, minusculas y numeros.
-   * No incluye caracteres especiales.
-   *
-   * @param  int $length
-   * @return string
-   */
-  public static function generarPasswordSegura(int $length = 12): string
-  {
-    $mayusculas = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-    $minusculas = 'abcdefghijkmnopqrstuvwxyz';
-    $numeros = '23456789';
-    $todos = $mayusculas . $minusculas . $numeros;
-
-    $password = $mayusculas[random_int(0, strlen($mayusculas) - 1)]
-      . $minusculas[random_int(0, strlen($minusculas) - 1)]
-      . $numeros[random_int(0, strlen($numeros) - 1)];
-
-    for ($i = 3; $i < $length; $i++) {
-      $password .= $todos[random_int(0, strlen($todos) - 1)];
-    }
-
-    $caracteres = str_split($password);
-
-    for ($i = count($caracteres) - 1; $i > 0; $i--) {
-      $j = random_int(0, $i);
-      $temporal = $caracteres[$i];
-      $caracteres[$i] = $caracteres[$j];
-      $caracteres[$j] = $temporal;
-    }
-
-    return implode('', $caracteres);
-  }
-
-  /**
    * Genera y guarda un token temporal de acceso para el docente.
    *
    * @param  int $curriculumDocenteId
@@ -306,7 +271,6 @@ class DocenteServiceAction
     }
 
     $seguro = clone $curriculum;
-    $seguro->tiene_password = !empty($curriculum->password_hash);
 
     $estados = self::estadosCV($curriculum);
     $seguro->estado_global = $estados['global'];
@@ -320,71 +284,9 @@ class DocenteServiceAction
   }
 
   /**
-   * Consulta un correo institucional. Si no existe, crea el expediente
-   * y devuelve una contrasena generada una sola vez.
-   *
-   * @param  string $correo
-   * @return stdClass
-   */
-  public static function consultarOCrearPorCorreo($correo)
-  {
-    $correo = self::normalizarCorreo($correo);
-
-    if ($correo === '') {
-      return (object) [
-        'status' => 422,
-        'mensaje' => 'El correo institucional es obligatorio.',
-      ];
-    }
-
-    $curriculum = DocenteRepoData::obtenerCVPorCorreo($correo);
-
-    if ($curriculum) {
-      $curriculumSeguro = self::limpiarCamposSensiblesCV($curriculum);
-
-      if (empty($curriculum->password_hash)) {
-        return (object) [
-          'status' => 200,
-          'estado' => 'sin_password',
-          'mensaje' => 'Tu expediente ya existe, pero aún no tiene contraseña. Contacta a soporte para que te la proporcionen.',
-          'curriculum' => $curriculumSeguro,
-        ];
-      }
-
-      return (object) [
-        'status' => 200,
-        'estado' => 'password_requerido',
-        'mensaje' => 'Ingresa tu contraseña para acceder a tu expediente.',
-        'curriculum' => $curriculumSeguro,
-      ];
-    }
-
-    $password = self::generarPasswordSegura();
-
-    $curriculumDocenteId = DocenteRepoAction::agregarCurriculum([
-      'correo_institucional' => $correo,
-      'password_hash' => Hash::make($password),
-      'status' => Constants::CV_STATUS_EN_CAPTURA,
-      'registro_fecha' => now()->format('Y-m-d H:i:s'),
-    ]);
-
-    $token = self::generarTokenAcceso($curriculumDocenteId);
-    $curriculum = DocenteRepoData::obtenerCVPorId($curriculumDocenteId);
-
-    return (object) [
-      'status' => 200,
-      'estado' => 'creado',
-      'mensaje' => 'Creamos tu expediente de currículum. Guarda tu contraseña antes de continuar.',
-      'password' => $password,
-      'token' => $token,
-      'curriculum' => self::limpiarCamposSensiblesCV($curriculum),
-      'documentos' => [],
-      'faltantes' => self::obtenerFaltantesCV($curriculum),
-    ];
-  }
-
-  /**
-   * Valida correo y contrasena para abrir un expediente existente.
+   * Valida correo y contrasena contra la tabla usuarios (solo docentes
+   * activos). Si el docente aun no tiene expediente, se crea ligado a su
+   * correo. Si el correo no es de un docente, no se crea nada.
    *
    * @param  string $correo
    * @param  string $password
@@ -393,28 +295,49 @@ class DocenteServiceAction
   public static function accederPorCorreo($correo, $password)
   {
     $correo = self::normalizarCorreo($correo);
+    $password = (string) $password;
+    $credencialesInvalidas = (object) [
+      'status' => 401,
+      'mensaje' => 'Correo o contraseña incorrectos.',
+    ];
+
+    if ($correo === '' || $password === '') {
+      return $credencialesInvalidas;
+    }
+
+    // Las contrasenas de usuarios se guardan en texto plano en el sistema
+    // escolar; se comparan en tiempo constante.
+    $usuario = DocenteRepoData::obtenerUsuariosDocentesPorCorreo($correo)
+      ->first(function ($usuario) use ($password) {
+        return hash_equals((string) $usuario->password, $password);
+      });
+
+    if (!$usuario) {
+      return $credencialesInvalidas;
+    }
+
+    // El correo del expediente siempre es el mismo que tiene el docente en
+    // la tabla usuarios: se copia al crear y se sobrescribe al entrar.
+    $correoUsuario = trim((string) $usuario->correo);
     $curriculum = DocenteRepoData::obtenerCVPorCorreo($correo);
+    $esNuevo = false;
+
+    if ($curriculum && (string) $curriculum->correo_institucional !== $correoUsuario) {
+      DocenteRepoAction::actualizarCurriculum([
+        'correo_institucional' => $correoUsuario,
+        'actualizacion_fecha' => now()->format('Y-m-d H:i:s'),
+      ], $curriculum->curriculum_docente_id);
+    }
 
     if (!$curriculum) {
-      return (object) [
-        'status' => 404,
-        'mensaje' => 'No se encontró un expediente con ese correo institucional.',
-      ];
-    }
-
-    if (empty($curriculum->password_hash)) {
-      return (object) [
-        'status' => 409,
-        'estado' => 'sin_password',
-        'mensaje' => 'Tu expediente aún no tiene contraseña. Contacta a soporte para que te la proporcionen.',
-      ];
-    }
-
-    if (!Hash::check((string) $password, $curriculum->password_hash)) {
-      return (object) [
-        'status' => 401,
-        'mensaje' => 'Correo o contraseña incorrectos.',
-      ];
+      $curriculumDocenteId = DocenteRepoAction::agregarCurriculum([
+        'correo_institucional' => $correoUsuario,
+        'nombre' => trim((string) $usuario->nombre) ?: null,
+        'status' => Constants::CV_STATUS_EN_CAPTURA,
+        'registro_fecha' => now()->format('Y-m-d H:i:s'),
+      ]);
+      $curriculum = DocenteRepoData::obtenerCVPorId($curriculumDocenteId);
+      $esNuevo = true;
     }
 
     $token = self::generarTokenAcceso($curriculum->curriculum_docente_id);
@@ -422,48 +345,14 @@ class DocenteServiceAction
 
     return (object) [
       'status' => 200,
-      'estado' => 'ok',
-      'mensaje' => 'Acceso correcto.',
+      'estado' => $esNuevo ? 'creado' : 'ok',
+      'mensaje' => $esNuevo
+        ? 'Creamos tu expediente de currículum. Captura tu información y guarda los cambios.'
+        : 'Acceso correcto.',
       'token' => $token,
       'curriculum' => self::limpiarCamposSensiblesCV($curriculum),
-      'documentos' => DocenteRepoData::obtenerDocumentosActivosCV($curriculum->curriculum_docente_id),
+      'documentos' => $esNuevo ? [] : DocenteRepoData::obtenerDocumentosActivosCV($curriculum->curriculum_docente_id),
       'faltantes' => self::obtenerFaltantesCV($curriculum),
-    ];
-  }
-
-  /**
-   * Genera o restablece la contrasena de un expediente (accion del admin).
-   *
-   * @param  int $curriculumDocenteId
-   * @return stdClass
-   */
-  public static function generarPasswordCV($curriculumDocenteId)
-  {
-    $curriculum = DocenteRepoData::obtenerCVPorId($curriculumDocenteId);
-
-    if (!$curriculum) {
-      return (object) [
-        'status' => 404,
-        'mensaje' => 'No se encontró el expediente.',
-      ];
-    }
-
-    $password = self::generarPasswordSegura();
-
-    DocenteRepoAction::actualizarCurriculum([
-      'password_hash' => Hash::make($password),
-      'access_token_hash' => null,
-      'access_token_expira' => null,
-      'actualizacion_fecha' => now()->format('Y-m-d H:i:s'),
-    ], $curriculumDocenteId);
-
-    $curriculum = DocenteRepoData::obtenerCVPorId($curriculumDocenteId);
-
-    return (object) [
-      'status' => 200,
-      'mensaje' => 'Contraseña generada correctamente.',
-      'password' => $password,
-      'curriculum' => self::limpiarCamposSensiblesCV($curriculum),
     ];
   }
 
@@ -691,24 +580,9 @@ class DocenteServiceAction
         ];
       }
 
-      $correoActual = self::normalizarCorreo($curriculumActual->correo_institucional ?? '');
-
-      if (
-        $datos['correoInstitucional'] !== '' &&
-        $datos['correoInstitucional'] !== $correoActual
-      ) {
-        $otroExpediente = DocenteRepoData::obtenerCVPorCorreo($datos['correoInstitucional']);
-
-        if (
-          $otroExpediente &&
-          (int) $otroExpediente->curriculum_docente_id !== (int) $curriculumDocenteId
-        ) {
-          return (object) [
-            'status' => 409,
-            'mensaje' => 'El correo institucional ya está registrado en otro expediente.',
-          ];
-        }
-      }
+      // El correo institucional se copia de la tabla usuarios al iniciar
+      // sesion y nunca se modifica desde la captura del CV.
+      unset($datos['correoInstitucional']);
     }
 
     try {
