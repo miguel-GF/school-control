@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\AdministrativoController;
 use App\Http\Controllers\AlumnoController;
+use App\Http\Controllers\AnuncioAdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DocenteController;
 use App\Http\Controllers\ViewController;
@@ -27,6 +29,30 @@ Route::prefix('docente')->middleware('docente')->group(function () {
 Route::prefix('alumno')->middleware('alumno')->group(function () {
   Route::get('dashboard', [ViewController::class, 'alumnoDashboardView'])->name('alumno.dashboard');
   Route::get('calificaciones', [AlumnoController::class, 'alumnoCalificacionesView'])->name('alumno.calificaciones');
+});
+
+// Panel administrativo: login propio en /administrativo (no se enlaza desde el
+// login de alumnos/docentes). Por ahora solo administra los anuncios de la app.
+Route::prefix('administrativo')->name('administrativo.')->group(function () {
+  Route::get('/', [AdministrativoController::class, 'loginView'])->name('login');
+  Route::post('login', [AdministrativoController::class, 'login'])->middleware('throttle:5,1')->name('login.post');
+
+  Route::middleware('administrativo')->group(function () {
+    Route::post('logout', [AdministrativoController::class, 'logout'])->name('logout');
+    Route::get('dashboard', [AdministrativoController::class, 'dashboard'])->name('dashboard');
+
+    Route::prefix('anuncios')->name('anuncios.')->group(function () {
+      Route::get('/', [AnuncioAdminController::class, 'index'])->name('index');
+      Route::get('nuevo', [AnuncioAdminController::class, 'create'])->name('create');
+      Route::post('/', [AnuncioAdminController::class, 'store'])->middleware('throttle:30,1')->name('store');
+      Route::get('{anuncio}/editar', [AnuncioAdminController::class, 'edit'])->whereNumber('anuncio')->name('edit');
+      // POST (no PUT) porque el formulario envia archivos como multipart.
+      Route::post('{anuncio}', [AnuncioAdminController::class, 'update'])->whereNumber('anuncio')->middleware('throttle:30,1')->name('update');
+      Route::post('{anuncio}/ocultar', [AnuncioAdminController::class, 'ocultar'])->whereNumber('anuncio')->name('ocultar');
+      Route::post('{anuncio}/mostrar', [AnuncioAdminController::class, 'mostrar'])->whereNumber('anuncio')->name('mostrar');
+      Route::get('archivos/{archivo}', [AnuncioAdminController::class, 'descargarArchivo'])->whereNumber('archivo')->name('archivo');
+    });
+  });
 });
 
 // Ruta de fallback para redireccionar a la página de inicio de sesión

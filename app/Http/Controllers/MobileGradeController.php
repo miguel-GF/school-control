@@ -25,11 +25,12 @@ class MobileGradeController extends Controller
                 ->map(fn ($row) => $this->gradeResponse($row))
                 ->values();
 
-            $periodos = $calificaciones
+            // Misma lista de periodos que ve el alumno en el portal web.
+            $periodos = collect($res->periodos)
                 ->pluck('periodo')
-                ->filter(fn ($value) => is_string($value) && trim($value) !== '')
+                ->map(fn ($value) => is_string($value) ? trim($value) : $value)
+                ->filter(fn ($value) => is_string($value) && $value !== '')
                 ->unique()
-                ->sortBy(fn ($value) => mb_strtolower((string) $value))
                 ->values();
 
             return response()->json([
@@ -52,17 +53,30 @@ class MobileGradeController extends Controller
             'clave_materia' => $row->cvemat,
             'materia' => $row->materia,
             'periodo' => $row->periodo,
-            'semestre' => $this->integer($row->semestre),
+            // Igual que el portal web: el valor capturado tal cual (puede ser
+            // texto como "NP"); la app muestra "--" cuando viene vacio.
+            'semestre' => $this->text($row->semestre),
             'grupo' => $row->grupo,
             'asistencias' => $this->integer($row->asistencias),
             'faltas' => $this->integer($row->faltas),
-            'primer_parcial' => $this->number($row->primerparcial),
-            'segundo_parcial' => $this->number($row->segundoparcial),
-            'ordinario' => $this->number($row->ordinario),
-            'extraordinario' => $this->number($row->extraordinario),
-            'final' => $this->number($row->final),
+            'primer_parcial' => $this->text($row->primerparcial),
+            'segundo_parcial' => $this->text($row->segundoparcial),
+            'ordinario' => $this->text($row->ordinario),
+            'extraordinario' => $this->text($row->extraordinario),
+            'final' => $this->text($row->final),
             'status' => $row->status,
         ];
+    }
+
+    private function text(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $text = trim((string) $value);
+
+        return $text === '' ? null : $text;
     }
 
     private function number(mixed $value): ?float

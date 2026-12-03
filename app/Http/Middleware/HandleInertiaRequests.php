@@ -37,7 +37,10 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         return array_merge(parent::share($request), [
-            //
+            // Mensaje de una sola vez tras guardar (p. ej. panel de anuncios).
+            'flash' => fn () => [
+                'mensaje' => $request->session()->get('mensaje'),
+            ],
         ]);
     }
 }

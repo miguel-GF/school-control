@@ -46,3 +46,5 @@ Ambas versiones son independientes y se pueden subir por separado.
 ### Documentación
 
 - [Guía de despliegue y solución de pantalla en blanco](docs/despliegue.md)
+- [API móvil: calificaciones](docs/api-calificaciones.md)
+- [Panel administrativo (/administrativo) y anuncios de la app móvil](docs/anuncios.md)

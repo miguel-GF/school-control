@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DocenteController;
+use App\Http\Controllers\MobileAnuncioController;
 use App\Http\Controllers\MobileGradeController;
 use App\Http\Controllers\MobilePaymentController;
 use Illuminate\Http\Request;
@@ -57,6 +58,12 @@ Route::prefix('v1/mobile')->group(function () {
     'api_version' => config('app.api_version'),
   ]));
   Route::post('/payments/stripe/webhook', [MobilePaymentController::class, 'webhook']);
+  // Descarga de adjuntos: la abre el navegador del telefono (sin token ni
+  // X-App-Key), por eso la autoriza un enlace firmado y temporal.
+  Route::get('/anuncios/archivos/{archivo}', [MobileAnuncioController::class, 'descargarArchivo'])
+    ->whereNumber('archivo')
+    ->middleware(['signed', 'throttle:30,1'])
+    ->name('mobile.anuncios.archivo');
 
   Route::middleware('mobile.app-key')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'loginAlumnoApi'])->middleware('throttle:10,1');
@@ -66,6 +73,7 @@ Route::prefix('v1/mobile')->group(function () {
       Route::post('/auth/logout', [AuthController::class, 'logoutAlumnoApi']);
       Route::post('/auth/verify-password', [AuthController::class, 'verificarPasswordAlumno'])->middleware('throttle:10,1');
       Route::get('/calificaciones', [MobileGradeController::class, 'index'])->middleware('throttle:60,1');
+      Route::get('/anuncios', [MobileAnuncioController::class, 'index'])->middleware('throttle:60,1');
       Route::get('/payment-config', [MobilePaymentController::class, 'configuracion']);
       Route::post('/payment-methods/setup-intent', [MobilePaymentController::class, 'crearSetupIntent']);
       Route::post('/payment-methods', [MobilePaymentController::class, 'adjuntarTarjeta']);
