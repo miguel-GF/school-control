@@ -8,6 +8,7 @@ use App\Models\Anuncio;
 use App\Models\AnuncioArchivo;
 use App\Services\Anuncios\AnuncioService;
 use App\Support\HtmlSanitizer;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -26,19 +27,7 @@ class AnuncioAdminController extends Controller
       ->orderByDesc('created_at')
       ->orderByDesc('id')
       ->paginate(15)
-      ->through(fn (Anuncio $anuncio) => [
-        'id' => $anuncio->id,
-        'titulo' => $anuncio->titulo,
-        'resumen' => mb_strimwidth(HtmlSanitizer::textoPlano($anuncio->contenido_html), 0, 160, '…'),
-        'estado' => $anuncio->estado(),
-        'visible' => $anuncio->activo,
-        'vigente_desde' => $anuncio->vigente_desde->toIso8601String(),
-        'vigente_hasta' => $anuncio->vigente_hasta->toIso8601String(),
-        'dias_vigencia' => $anuncio->diasVigencia(),
-        'archivos_count' => $anuncio->archivos_count,
-        'creado_por_nombre' => $anuncio->creado_por_nombre,
-        'creado' => $anuncio->created_at?->toIso8601String(),
-      ]);
+      ->through(fn (Anuncio $anuncio) => $this->fila($anuncio));
 
     return Inertia::render('Anuncios/AnunciosIndex', [
       'anuncios' => $anuncios,
@@ -102,26 +91,42 @@ class AnuncioAdminController extends Controller
     return redirect()->route('administrativo.anuncios.index')->with('mensaje', 'Anuncio actualizado.');
   }
 
-  public function ocultar(Request $request, Anuncio $anuncio): RedirectResponse
+  /** Se llama con axios desde la lista: responde JSON y la pagina no se recarga. */
+  public function ocultar(Request $request, Anuncio $anuncio): JsonResponse
   {
     AnuncioService::ocultar($anuncio, $this->usuario($request)['id']);
 
-    return back()->with('mensaje', 'El anuncio ya no se muestra en la app.');
+    return response()->json([
+      'status' => 200,
+      'mensaje' => 'Anuncio apagado: los alumnos ya no lo ven en la app.',
+      'anuncio' => $this->fila($anuncio->loadCount('archivos')),
+    ]);
   }
 
-  public function mostrar(Request $request, Anuncio $anuncio): RedirectResponse
+  /** Se llama con axios desde la lista: responde JSON y la pagina no se recarga. */
+  public function mostrar(Request $request, Anuncio $anuncio): JsonResponse
   {
     $datos = $request->validate([
       'dias_vigencia' => ['nullable', 'integer', 'min:1', 'max:' . config('anuncios.vigencia_dias_max')],
     ], [
+      'dias_vigencia.integer' => 'La vigencia debe ser un número de días.',
       'dias_vigencia.min' => 'La vigencia debe ser de al menos 1 día.',
       'dias_vigencia.max' => 'La vigencia no puede ser mayor a ' . config('anuncios.vigencia_dias_max') . ' días.',
     ]);
 
     $dias = isset($datos['dias_vigencia']) ? (int) $datos['dias_vigencia'] : null;
     AnuncioService::mostrar($anuncio, $dias, $this->usuario($request)['id']);
+    $anuncio->refresh()->loadCount('archivos');
 
-    return back()->with('mensaje', 'El anuncio se muestra de nuevo en la app.');
+    $mensaje = $anuncio->estado() === Anuncio::ESTADO_PROGRAMADO
+      ? 'Anuncio reactivado: los alumnos lo verán a partir del ' . $anuncio->vigente_desde->format('d/m/Y') . '.'
+      : 'Anuncio reactivado: los alumnos lo ven en la app hasta el ' . $anuncio->vigente_hasta->format('d/m/Y') . '.';
+
+    return response()->json([
+      'status' => 200,
+      'mensaje' => $mensaje,
+      'anuncio' => $this->fila($anuncio),
+    ]);
   }
 
   public function descargarArchivo(AnuncioArchivo $archivo): Response
@@ -133,7 +138,25 @@ class AnuncioAdminController extends Controller
     );
   }
 
-  /** @return array{id: int, nombre: string, correo: string} */
+  /** Datos de un anuncio para la lista del panel. */
+  private function fila(Anuncio $anuncio): array
+  {
+    return [
+      'id' => $anuncio->id,
+      'titulo' => $anuncio->titulo,
+      'resumen' => mb_strimwidth(HtmlSanitizer::textoPlano($anuncio->contenido_html), 0, 160, '…'),
+      'estado' => $anuncio->estado(),
+      'visible' => $anuncio->activo,
+      'vigente_desde' => $anuncio->vigente_desde->toIso8601String(),
+      'vigente_hasta' => $anuncio->vigente_hasta->toIso8601String(),
+      'dias_vigencia' => $anuncio->diasVigencia(),
+      'archivos_count' => (int) $anuncio->archivos_count,
+      'creado_por_nombre' => $anuncio->creado_por_nombre,
+      'creado' => $anuncio->created_at?->toIso8601String(),
+    ];
+  }
+
+  /** @return array{id: int, nombre: string, usuario: string} */
   private function usuario(Request $request): array
   {
     return $request->session()->get(AdministrativoMiddleware::SESION);

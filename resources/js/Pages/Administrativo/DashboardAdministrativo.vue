@@ -3,7 +3,7 @@
     <div class="text-center">
       <h2>Bienvenido</h2>
       <h2>{{ usuarioPanel?.nombre || '--' }}</h2>
-      <p class="text-body1 text-primary">{{ usuarioPanel?.correo || '--' }}</p>
+      <p class="text-body1 text-primary">{{ usuarioPanel?.usuario || '--' }}</p>
     </div>
     <div class="row justify-center q-mt-lg">
       <q-card class="col-12 cursor-pointer" style="max-width: 360px" @click="router.get('/administrativo/anuncios')">

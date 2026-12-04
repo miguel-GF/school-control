@@ -34,20 +34,21 @@ class AdministrativoController extends Controller
   public function login(Request $request): RedirectResponse
   {
     $datos = $request->validate([
-      'correo' => ['required', 'string', 'max:150'],
+      'usuario' => ['required', 'string', 'max:150'],
       'password' => ['required', 'string', 'max:255'],
     ], [
-      'correo.required' => 'Escribe tu correo.',
+      'usuario.required' => 'Escribe tu usuario.',
       'password.required' => 'Escribe tu contraseña.',
     ]);
 
-    $correo = strtolower(trim($datos['correo']));
-    // Las contrasenas de usuarios se guardan en texto plano en el sistema
-    // escolar; se comparan en tiempo constante. Hay correos repetidos, por eso
-    // se revisan todos los candidatos.
+    // La columna `correo` guarda el nombre de usuario (en administrativos casi
+    // nunca es un correo real). Las contrasenas se guardan en texto plano en el
+    // sistema escolar; se comparan en tiempo constante. Hay usuarios repetidos,
+    // por eso se revisan todos los candidatos.
+    $usuarioLogin = strtolower(trim($datos['usuario']));
     $usuario = DB::table('usuarios')
       ->select('idusuarios', 'correo', 'password', 'nombre')
-      ->whereRaw("LOWER(TRIM(COALESCE(correo, ''))) = ?", [$correo])
+      ->whereRaw("LOWER(TRIM(COALESCE(correo, ''))) = ?", [$usuarioLogin])
       ->whereRaw("LOWER(TRIM(COALESCE(tipo, ''))) = ?", [strtolower(self::USUARIO_TIPO)])
       ->where('nivel', self::USUARIO_NIVEL)
       ->whereRaw("UPPER(TRIM(COALESCE(status, ''))) = ?", [Constants::ACTIVO_STATUS])
@@ -58,8 +59,8 @@ class AdministrativoController extends Controller
     if (!$usuario) {
       Log::warning('Intento fallido de acceso al panel administrativo', ['ip' => $request->ip()]);
 
-      return back()->withErrors(['correo' => 'Correo o contraseña incorrectos, o el usuario no tiene permiso.'])
-        ->onlyInput('correo');
+      return back()->withErrors(['usuario' => 'Usuario o contraseña incorrectos, o el usuario no tiene permiso.'])
+        ->onlyInput('usuario');
     }
 
     // Nueva sesion para evitar fijacion de sesion.
@@ -67,7 +68,7 @@ class AdministrativoController extends Controller
     $request->session()->put(AdministrativoMiddleware::SESION, [
       'id' => (int) $usuario->idusuarios,
       'nombre' => trim((string) $usuario->nombre),
-      'correo' => trim((string) $usuario->correo),
+      'usuario' => trim((string) $usuario->correo),
     ]);
 
     return redirect()->route('administrativo.dashboard');

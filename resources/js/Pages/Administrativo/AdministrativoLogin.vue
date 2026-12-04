@@ -13,17 +13,19 @@
             </q-card-section>
             <q-form @submit.prevent="entrar" class="bg-white rounded q-pa-md">
               <div class="mb-4">
-                <label class="block text-gray-700 text-sm font-bold mb-2" for="correoAdministrativo">Email</label>
+                <label class="block text-gray-700 text-sm font-bold mb-2" for="usuarioAdministrativo">Usuario</label>
                 <q-input
-                  v-model.trim="form.correo"
-                  type="email"
-                  id="correoAdministrativo"
+                  v-model.trim="form.usuario"
+                  type="text"
+                  id="usuarioAdministrativo"
                   autocomplete="username"
+                  autocapitalize="off"
+                  spellcheck="false"
                   dense
                   outlined
                   autofocus
-                  :error="!!form.errors.correo"
-                  :error-message="form.errors.correo"
+                  :error="!!form.errors.usuario"
+                  :error-message="form.errors.usuario"
                 />
               </div>
               <div class="mb-6">
@@ -72,7 +74,7 @@ import { loading } from "../../Utils/loading.js";
 loading(false);
 
 const verPassword = ref(false);
-const form = useForm({ correo: "", password: "" });
+const form = useForm({ usuario: "", password: "" });
 
 const entrar = () => {
   form.post("/administrativo/login", {

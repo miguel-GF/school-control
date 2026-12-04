@@ -8,14 +8,18 @@ El personal administrativo publica avisos que los alumnos ven en la pestaña **A
   alumnos/docentes y no necesita variables en el `.env`. Las respuestas llevan
   `X-Robots-Tag: noindex`.
 - Acceso: tabla `usuarios` con `tipo = Administrativo`, `nivel = 1` y `status = ACTIVO`
-  (constantes en `AdministrativoController`). Se entra con correo y contraseña (comparación en
+  (constantes en `AdministrativoController`). Se entra con usuario y contraseña (comparación en
   texto plano, igual que el resto del sistema). Sesión propia (`administrativo`), independiente de
   alumnos y docentes; login limitado a 5 intentos por minuto.
 - Interfaz: mismo esquema que alumnos/docentes (`AdministrativoLayout`, basado en `MainLayout`):
   menú lateral con los módulos (por ahora solo **Anuncios**) y cerrar sesión en el menú de la
   derecha. Para sumar un módulo, se agrega a `opciones` del layout y a las rutas del grupo
   `administrativo`.
+- Usuario: el valor de la columna `usuarios.correo`, que en administrativos suele ser un nombre de
+  usuario y no un correo; no distingue mayúsculas ni espacios alrededor.
 - Rutas de anuncios: `/administrativo/anuncios` (lista), `/nuevo`, `/{id}/editar`.
+- Apagar y reactivar se hacen con axios desde la lista (responden JSON): piden confirmación, avisan
+  con una notificación y actualizan solo la fila, sin recargar ni cambiar de página.
 - Funciones: crear, editar, ocultar y volver a mostrar anuncios; ver todos con su estado
   (`vigente`, `programado`, `vencido`, `oculto`).
 - Editor con formato (Quasar `q-editor`): negritas, cursivas, tamaños, colores, títulos, listas,

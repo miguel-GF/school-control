@@ -51,7 +51,7 @@ class AnunciosTest extends TestCase
 
   private function comoAdmin(): array
   {
-    $usuario = ['id' => 1, 'nombre' => 'Administrativo de prueba', 'correo' => 'admin@example.test'];
+    $usuario = ['id' => 1, 'nombre' => 'Administrativo de prueba', 'usuario' => 'admin.prueba'];
     $this->withSession([AdministrativoMiddleware::SESION => $usuario]);
 
     return $usuario;
@@ -153,18 +153,19 @@ class AnunciosTest extends TestCase
       'password' => 'Secreta123', 'status' => 'ACTIVO', 'campus' => '', 'fechaacceso' => '', 'horaacceso' => '',
       'claveusuario' => 0, 'sist_registros' => '', 'sist_docentes' => '', 'sist_administrativo' => '',
     ];
-    DB::table('usuarios')->insert(array_merge($base, ['correo' => 'admin.prueba@example.test', 'nombre' => 'Admin', 'tipo' => 'Administrativo', 'nivel' => 1]));
-    DB::table('usuarios')->insert(array_merge($base, ['correo' => 'nivel2.prueba@example.test', 'nombre' => 'Nivel 2', 'tipo' => 'Administrativo', 'nivel' => 2]));
-    DB::table('usuarios')->insert(array_merge($base, ['correo' => 'docente.prueba@example.test', 'nombre' => 'Docente', 'tipo' => 'Docente', 'nivel' => 1]));
+    DB::table('usuarios')->insert(array_merge($base, ['correo' => 'admin.prueba', 'nombre' => 'Admin', 'tipo' => 'Administrativo', 'nivel' => 1]));
+    DB::table('usuarios')->insert(array_merge($base, ['correo' => 'nivel2.prueba', 'nombre' => 'Nivel 2', 'tipo' => 'Administrativo', 'nivel' => 2]));
+    DB::table('usuarios')->insert(array_merge($base, ['correo' => 'docente.prueba', 'nombre' => 'Docente', 'tipo' => 'Docente', 'nivel' => 1]));
 
-    foreach (['nivel2.prueba@example.test', 'docente.prueba@example.test'] as $correo) {
-      $this->post($this->panel . '/login', ['correo' => $correo, 'password' => 'Secreta123'])
-        ->assertSessionHasErrors('correo');
+    foreach (['nivel2.prueba', 'docente.prueba'] as $usuario) {
+      $this->post($this->panel . '/login', ['usuario' => $usuario, 'password' => 'Secreta123'])
+        ->assertSessionHasErrors('usuario');
     }
-    $this->post($this->panel . '/login', ['correo' => 'admin.prueba@example.test', 'password' => 'incorrecta'])
-      ->assertSessionHasErrors('correo');
+    $this->post($this->panel . '/login', ['usuario' => 'admin.prueba', 'password' => 'incorrecta'])
+      ->assertSessionHasErrors('usuario');
 
-    $this->post($this->panel . '/login', ['correo' => ' Admin.Prueba@example.test ', 'password' => 'Secreta123'])
+    // El usuario no es un correo; se aceptan mayusculas y espacios alrededor.
+    $this->post($this->panel . '/login', ['usuario' => ' Admin.Prueba ', 'password' => 'Secreta123'])
       ->assertRedirect($this->panel . '/dashboard')
       ->assertSessionHas(AdministrativoMiddleware::SESION);
   }
@@ -217,18 +218,27 @@ class AnunciosTest extends TestCase
     ])->assertSessionHasErrors(['contenido', 'archivos.0']);
   }
 
-  public function test_ocultar_y_volver_a_mostrar_con_nueva_vigencia(): void
+  public function test_ocultar_y_volver_a_mostrar_responden_json_sin_recargar(): void
   {
     $this->comoAdmin();
     $anuncio = $this->anuncio(['vigente_desde' => now()->subDays(10), 'vigente_hasta' => now()->subDay()]);
 
-    $this->post($this->panel . "/anuncios/{$anuncio->id}/ocultar")->assertRedirect();
+    $this->postJson($this->panel . "/anuncios/{$anuncio->id}/ocultar")
+      ->assertOk()
+      ->assertJsonPath('status', 200)
+      ->assertJsonPath('anuncio.estado', Anuncio::ESTADO_OCULTO)
+      ->assertJsonPath('anuncio.visible', false);
     $this->assertSame(Anuncio::ESTADO_OCULTO, $anuncio->fresh()->estado());
 
-    $this->post($this->panel . "/anuncios/{$anuncio->id}/mostrar", ['dias_vigencia' => 31])
-      ->assertSessionHasErrors('dias_vigencia');
+    $this->postJson($this->panel . "/anuncios/{$anuncio->id}/mostrar", ['dias_vigencia' => 31])
+      ->assertStatus(422)
+      ->assertJsonValidationErrors('dias_vigencia');
 
-    $this->post($this->panel . "/anuncios/{$anuncio->id}/mostrar", ['dias_vigencia' => 3])->assertRedirect();
+    $respuesta = $this->postJson($this->panel . "/anuncios/{$anuncio->id}/mostrar", ['dias_vigencia' => 3])
+      ->assertOk()
+      ->assertJsonPath('anuncio.estado', Anuncio::ESTADO_VIGENTE)
+      ->assertJsonPath('anuncio.dias_vigencia', 3);
+    $this->assertStringContainsString('reactivado', $respuesta->json('mensaje'));
     $anuncio->refresh();
     $this->assertSame(Anuncio::ESTADO_VIGENTE, $anuncio->estado());
     $this->assertSame(3, $anuncio->diasVigencia());

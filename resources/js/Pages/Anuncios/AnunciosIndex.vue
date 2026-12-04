@@ -11,7 +11,7 @@
       <q-btn color="primary" icon="add" label="Nuevo anuncio" @click="router.get(`/administrativo/anuncios/nuevo`)" />
     </div>
 
-    <q-card v-if="!anuncios.data.length" flat bordered>
+    <q-card v-if="!lista.length" flat bordered>
       <q-card-section class="text-center text-grey-7 q-pa-xl">
         <q-icon name="campaign" size="48px" />
         <div class="q-mt-sm">Todavía no hay anuncios. Crea el primero.</div>
@@ -19,7 +19,7 @@
     </q-card>
 
     <q-list v-else bordered separator class="rounded-borders bg-white">
-      <q-item v-for="anuncio in anuncios.data" :key="anuncio.id" class="q-py-md">
+      <q-item v-for="anuncio in lista" :key="anuncio.id" class="q-py-md">
         <q-item-section>
           <q-item-label class="text-subtitle1 text-weight-medium">
             {{ anuncio.titulo }}
@@ -41,22 +41,22 @@
         </q-item-section>
         <q-item-section side>
           <div class="row q-gutter-xs no-wrap">
-            <q-btn flat dense icon="edit" color="primary" @click="router.get(`/administrativo/anuncios/${anuncio.id}/editar`)">
+            <q-btn flat round dense icon="edit" color="primary" @click="router.get(`/administrativo/anuncios/${anuncio.id}/editar`)">
               <q-tooltip>Editar</q-tooltip>
             </q-btn>
             <q-btn
               v-if="anuncio.visible"
-              flat dense icon="visibility_off" color="negative"
-              @click="ocultar(anuncio)"
+              flat round dense icon="visibility_off" color="negative"
+              @click="abrirConfirmacion(anuncio, 'ocultar')"
             >
               <q-tooltip>Dejar de mostrar en la app</q-tooltip>
             </q-btn>
             <q-btn
               v-if="!anuncio.visible || anuncio.estado === 'vencido'"
-              flat dense icon="visibility" color="positive"
-              @click="pedirMostrar(anuncio)"
+              flat round dense icon="visibility" color="positive"
+              @click="abrirConfirmacion(anuncio, 'mostrar')"
             >
-              <q-tooltip>Volver a mostrar</q-tooltip>
+              <q-tooltip>Volver a mostrar en la app</q-tooltip>
             </q-btn>
           </div>
         </q-item-section>
@@ -72,31 +72,60 @@
       />
     </div>
 
-    <q-dialog v-model="dialogo.abierto">
-      <q-card style="min-width: 320px">
-        <q-card-section>
-          <div class="text-h6">Volver a mostrar</div>
-          <div class="text-body2 q-mt-sm">«{{ dialogo.anuncio?.titulo }}»</div>
-          <div v-if="dialogo.requiereVigencia" class="text-caption text-grey-7 q-mt-xs">
-            Su vigencia ya terminó: se publicará desde hoy.
+    <!-- Confirmacion para apagar o reactivar un anuncio -->
+    <q-dialog v-model="confirmacion.abierta" :persistent="confirmacion.enviando">
+      <q-card v-if="textoConfirmacion" class="dialogo-confirmacion">
+        <q-card-section class="text-center q-pt-lg q-pb-sm">
+          <q-avatar size="64px" :color="textoConfirmacion.colorFondo" :text-color="textoConfirmacion.color">
+            <q-icon :name="textoConfirmacion.icono" size="34px" />
+          </q-avatar>
+          <div class="text-h6 q-mt-md">{{ textoConfirmacion.titulo }}</div>
+        </q-card-section>
+
+        <q-card-section class="q-pt-sm">
+          <div class="anuncio-citado q-pa-sm q-mb-md text-weight-medium">
+            {{ confirmacion.anuncio?.titulo }}
+          </div>
+          <div class="text-body2 text-grey-8 text-center">{{ textoConfirmacion.mensaje }}</div>
+
+          <div v-if="confirmacion.requiereVigencia" class="q-mt-md">
+            <q-input
+              v-model.number="confirmacion.dias"
+              type="number"
+              label="Días de vigencia"
+              :min="1"
+              :max="config.dias_max"
+              outlined
+              dense
+              :hint="vencimiento"
+              :rules="[reglaDias]"
+            >
+              <template #prepend><q-icon name="event" /></template>
+            </q-input>
           </div>
         </q-card-section>
-        <q-card-section v-if="dialogo.requiereVigencia">
-          <q-input
-            v-model.number="dialogo.dias"
-            type="number"
-            label="Días de vigencia"
-            :min="1"
-            :max="config.dias_max"
-            outlined
-            dense
-            :hint="`Entre 1 y ${config.dias_max} días`"
-            :rules="[reglaDias]"
+
+        <q-card-actions class="q-px-md q-pb-md q-pt-none">
+          <q-btn
+            flat
+            no-caps
+            class="col"
+            label="Cancelar"
+            color="grey-8"
+            :disable="confirmacion.enviando"
+            v-close-popup
           />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat label="Cancelar" v-close-popup />
-          <q-btn color="positive" label="Mostrar" :disable="dialogo.requiereVigencia && reglaDias(dialogo.dias) !== true" @click="mostrar" />
+          <q-btn
+            unelevated
+            no-caps
+            class="col"
+            :color="textoConfirmacion.color"
+            :icon="textoConfirmacion.icono"
+            :label="textoConfirmacion.boton"
+            :loading="confirmacion.enviando"
+            :disable="confirmacion.requiereVigencia && reglaDias(confirmacion.dias) !== true"
+            @click="confirmar"
+          />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -104,8 +133,8 @@
 </template>
 
 <script setup>
-import { router, usePage } from "@inertiajs/vue3";
-import { reactive, watch } from "vue";
+import { router } from "@inertiajs/vue3";
+import { computed, reactive, ref, watch } from "vue";
 import AdministrativoLayout from "../../Layouts/AdministrativoLayout.vue";
 import { notify } from "../../Utils/notify";
 
@@ -115,14 +144,9 @@ const props = defineProps({
   config: { type: Object, required: true },
 });
 
-const page = usePage();
-watch(
-  () => page.props.errors,
-  (errores) => {
-    const mensaje = errores && Object.values(errores)[0];
-    if (mensaje) notify(mensaje, "error");
-  }
-);
+// Copia local: al apagar/reactivar solo se actualiza la fila, sin recargar.
+const lista = ref([...props.anuncios.data]);
+watch(() => props.anuncios.data, (datos) => (lista.value = [...datos]));
 
 const estados = {
   vigente: { texto: "Vigente", color: "positive" },
@@ -133,28 +157,98 @@ const estados = {
 
 const formatoFecha = new Intl.DateTimeFormat("es-MX", { dateStyle: "medium", timeStyle: "short" });
 const fecha = (iso) => formatoFecha.format(new Date(iso));
+const formatoDia = new Intl.DateTimeFormat("es-MX", { dateStyle: "long" });
 
 const reglaDias = (v) =>
   (Number.isInteger(v) && v >= 1 && v <= props.config.dias_max) || `Entre 1 y ${props.config.dias_max} días`;
 
-const ocultar = (anuncio) => {
-  router.post(`/administrativo/anuncios/${anuncio.id}/ocultar`, {}, { preserveScroll: true });
+const confirmacion = reactive({
+  abierta: false,
+  accion: null, // 'ocultar' | 'mostrar'
+  anuncio: null,
+  dias: props.config.dias_default,
+  requiereVigencia: false,
+  enviando: false,
+});
+
+const vencimiento = computed(() => {
+  if (reglaDias(confirmacion.dias) !== true) return `Entre 1 y ${props.config.dias_max} días`;
+  const fin = new Date();
+  fin.setDate(fin.getDate() + confirmacion.dias - 1);
+  return `Se verá desde hoy hasta el ${formatoDia.format(fin)}`;
+});
+
+const textoConfirmacion = computed(() => {
+  const anuncio = confirmacion.anuncio;
+  if (!anuncio) return null;
+  if (confirmacion.accion === "ocultar") {
+    return {
+      titulo: "¿Dejar de mostrar este anuncio?",
+      mensaje: "Los alumnos ya no lo verán en la app. Podrás volver a mostrarlo cuando quieras.",
+      boton: "Sí, dejar de mostrar",
+      icono: "visibility_off",
+      color: "negative",
+      colorFondo: "red-1",
+    };
+  }
+  const mensaje = confirmacion.requiereVigencia
+    ? "Su vigencia ya terminó. Elige cuántos días más lo verán los alumnos en la app."
+    : `Los alumnos podrán verlo en la app hasta el ${formatoDia.format(new Date(anuncio.vigente_hasta))}.`;
+  return {
+    titulo: "¿Volver a mostrar este anuncio?",
+    mensaje,
+    boton: "Sí, mostrar",
+    icono: "visibility",
+    color: "positive",
+    colorFondo: "green-1",
+  };
+});
+
+const abrirConfirmacion = (anuncio, accion) => {
+  confirmacion.anuncio = anuncio;
+  confirmacion.accion = accion;
+  confirmacion.dias = props.config.dias_default;
+  confirmacion.requiereVigencia = accion === "mostrar" && new Date(anuncio.vigente_hasta) < new Date();
+  confirmacion.enviando = false;
+  confirmacion.abierta = true;
 };
 
-const dialogo = reactive({ abierto: false, anuncio: null, dias: props.config.dias_default, requiereVigencia: false });
-
-const pedirMostrar = (anuncio) => {
-  dialogo.anuncio = anuncio;
-  dialogo.dias = props.config.dias_default;
-  dialogo.requiereVigencia = new Date(anuncio.vigente_hasta) < new Date();
-  dialogo.abierto = true;
+const mensajeDeError = (error) => {
+  const data = error?.response?.data;
+  if (data?.errors) return Object.values(data.errors)[0][0];
+  if (error?.response?.status === 419) return "La sesión expiró. Recarga la página e inténtalo de nuevo.";
+  return data?.mensaje || data?.message || "No se pudo completar la acción. Inténtalo de nuevo.";
 };
 
-const mostrar = () => {
-  const datos = dialogo.requiereVigencia ? { dias_vigencia: dialogo.dias } : {};
-  router.post(`/administrativo/anuncios/${dialogo.anuncio.id}/mostrar`, datos, {
-    preserveScroll: true,
-    onSuccess: () => (dialogo.abierto = false),
-  });
+const confirmar = async () => {
+  const { anuncio, accion } = confirmacion;
+  const datos = accion === "mostrar" && confirmacion.requiereVigencia ? { dias_vigencia: confirmacion.dias } : {};
+  confirmacion.enviando = true;
+  try {
+    const { data } = await axios.post(`/administrativo/anuncios/${anuncio.id}/${accion}`, datos);
+    if (data.status !== 200) throw { response: { data } };
+    const i = lista.value.findIndex((a) => a.id === data.anuncio.id);
+    if (i !== -1) lista.value[i] = data.anuncio;
+    confirmacion.abierta = false;
+    notify(data.mensaje, accion === "ocultar" ? "advertencia" : "exito");
+  } catch (error) {
+    notify(mensajeDeError(error), "error");
+  } finally {
+    confirmacion.enviando = false;
+  }
 };
 </script>
+
+<style scoped>
+.dialogo-confirmacion {
+  width: 420px;
+  max-width: 92vw;
+  border-radius: 12px;
+}
+.anuncio-citado {
+  background: #f5f5f5;
+  border-left: 4px solid var(--q-primary);
+  border-radius: 4px;
+  word-break: break-word;
+}
+</style>
