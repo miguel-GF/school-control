@@ -51,6 +51,7 @@ Route::prefix('administrativo')->name('administrativo.')->group(function () {
       Route::post('{anuncio}/ocultar', [AnuncioAdminController::class, 'ocultar'])->whereNumber('anuncio')->name('ocultar');
       Route::post('{anuncio}/mostrar', [AnuncioAdminController::class, 'mostrar'])->whereNumber('anuncio')->name('mostrar');
       Route::get('archivos/{archivo}', [AnuncioAdminController::class, 'descargarArchivo'])->whereNumber('archivo')->name('archivo');
+      Route::get('archivos/{archivo}/ver', [AnuncioAdminController::class, 'verArchivo'])->whereNumber('archivo')->name('archivo.ver');
     });
   });
 });

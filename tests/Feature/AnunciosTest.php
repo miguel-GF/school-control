@@ -244,6 +244,53 @@ class AnunciosTest extends TestCase
     $this->assertSame(3, $anuncio->diasVigencia());
   }
 
+  public function test_solo_acepta_pdf_e_imagenes(): void
+  {
+    $this->comoAdmin();
+    $datos = ['titulo' => 'X', 'contenido' => '<p>x</p>', 'vigente_desde' => now()->toDateString(), 'dias_vigencia' => 7];
+
+    $this->post($this->panel . '/anuncios', $datos + [
+      'archivos' => [UploadedFile::fake()->create('Lista.docx', 10, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')],
+    ])->assertSessionHasErrors('archivos.0');
+
+    $this->post($this->panel . '/anuncios', $datos + [
+      'archivos' => [
+        UploadedFile::fake()->create('Circular.pdf', 10, 'application/pdf'),
+        UploadedFile::fake()->image('Foto.png'),
+      ],
+    ])->assertSessionHasNoErrors();
+  }
+
+  public function test_el_panel_muestra_los_adjuntos_en_linea(): void
+  {
+    $this->comoAdmin();
+    $anuncio = $this->anuncio();
+    Storage::disk('local')->put('anuncios/' . $anuncio->id . '/c.pdf', '%PDF-1.4 prueba');
+    Storage::disk('local')->put('anuncios/' . $anuncio->id . '/v.docx', 'viejo');
+    $pdf = $anuncio->archivos()->create([
+      'nombre_original' => 'Circular "nueva".pdf', 'ruta' => 'anuncios/' . $anuncio->id . '/c.pdf', 'mime' => 'application/pdf', 'tamano_bytes' => 15,
+    ]);
+    // Adjunto de antes del cambio (Word): sin vista previa, se descarga.
+    $docx = $anuncio->archivos()->create([
+      'nombre_original' => 'Viejo.docx', 'ruta' => 'anuncios/' . $anuncio->id . '/v.docx',
+      'mime' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'tamano_bytes' => 5,
+    ]);
+
+    $lista = $this->get($this->panel . '/anuncios')->assertOk();
+    $fila = collect($lista->viewData('page')['props']['anuncios']['data'])->firstWhere('id', $anuncio->id);
+    $this->assertCount(2, $fila['archivos']);
+    $this->assertTrue(collect($fila['archivos'])->firstWhere('id', $pdf->id)['vista_previa']);
+    $this->assertFalse(collect($fila['archivos'])->firstWhere('id', $docx->id)['vista_previa']);
+
+    $ver = $this->get($this->panel . "/anuncios/archivos/{$pdf->id}/ver")->assertOk()
+      ->assertHeader('Content-Type', 'application/pdf')
+      ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
+      ->assertHeader('X-Content-Type-Options', 'nosniff');
+    $this->assertStringStartsWith('inline;', $ver->headers->get('Content-Disposition'));
+
+    $this->get($this->panel . "/anuncios/archivos/{$docx->id}/ver")->assertOk()->assertDownload('Viejo.docx');
+  }
+
   public function test_editar_quita_adjuntos_marcados(): void
   {
     $this->comoAdmin();

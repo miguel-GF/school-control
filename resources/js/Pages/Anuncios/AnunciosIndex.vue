@@ -18,8 +18,10 @@
       </q-card-section>
     </q-card>
 
-    <q-list v-else bordered separator class="rounded-borders bg-white">
-      <q-item v-for="anuncio in lista" :key="anuncio.id" class="q-py-md">
+    <q-list v-else bordered class="rounded-borders bg-white">
+      <div v-for="(anuncio, i) in lista" :key="anuncio.id">
+      <q-separator v-if="i > 0" />
+      <q-item class="q-py-md">
         <q-item-section>
           <q-item-label class="text-subtitle1 text-weight-medium">
             {{ anuncio.titulo }}
@@ -31,9 +33,16 @@
           <q-item-label caption class="q-mt-xs">
             <q-icon name="event" /> {{ fecha(anuncio.vigente_desde) }} → {{ fecha(anuncio.vigente_hasta) }}
             ({{ anuncio.dias_vigencia }} {{ anuncio.dias_vigencia === 1 ? "día" : "días" }})
-            <span v-if="anuncio.archivos_count" class="q-ml-sm">
-              <q-icon name="attach_file" /> {{ anuncio.archivos_count }}
-            </span>
+            <q-btn
+              v-if="anuncio.archivos_count"
+              flat dense no-caps size="sm" color="primary" class="q-ml-xs"
+              icon="attach_file"
+              :icon-right="expandido(anuncio.id) ? 'expand_less' : 'expand_more'"
+              :label="anuncio.archivos_count === 1 ? '1 archivo' : `${anuncio.archivos_count} archivos`"
+              @click="alternar(anuncio.id)"
+            >
+              <q-tooltip>{{ expandido(anuncio.id) ? "Ocultar archivos" : "Ver archivos" }}</q-tooltip>
+            </q-btn>
             <span v-if="anuncio.creado_por_nombre" class="q-ml-sm">
               <q-icon name="person" /> {{ anuncio.creado_por_nombre }}
             </span>
@@ -61,6 +70,12 @@
           </div>
         </q-item-section>
       </q-item>
+      <q-slide-transition>
+        <div v-if="expandido(anuncio.id)" class="q-px-md q-pb-md">
+          <ArchivosAnuncio :archivos="anuncio.archivos" />
+        </div>
+      </q-slide-transition>
+      </div>
     </q-list>
 
     <div v-if="anuncios.last_page > 1" class="row justify-center q-mt-md">
@@ -136,6 +151,7 @@
 import { router } from "@inertiajs/vue3";
 import { computed, reactive, ref, watch } from "vue";
 import AdministrativoLayout from "../../Layouts/AdministrativoLayout.vue";
+import ArchivosAnuncio from "../../Components/Anuncios/ArchivosAnuncio.vue";
 import { notify } from "../../Utils/notify";
 
 const props = defineProps({
@@ -147,6 +163,15 @@ const props = defineProps({
 // Copia local: al apagar/reactivar solo se actualiza la fila, sin recargar.
 const lista = ref([...props.anuncios.data]);
 watch(() => props.anuncios.data, (datos) => (lista.value = [...datos]));
+
+// Anuncios con la seccion de archivos desplegada.
+const abiertos = ref(new Set());
+const expandido = (id) => abiertos.value.has(id);
+const alternar = (id) => {
+  const nuevos = new Set(abiertos.value);
+  nuevos.has(id) ? nuevos.delete(id) : nuevos.add(id);
+  abiertos.value = nuevos;
+};
 
 const estados = {
   vigente: { texto: "Vigente", color: "positive" },

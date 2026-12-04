@@ -26,9 +26,15 @@ El personal administrativo publica avisos que los alumnos ven en la pestaña **A
   alineación y enlaces.
 - Vigencia: 7 días por defecto; se puede elegir de 1 a 30 días (`config/anuncios.php`). Termina al
   final del último día. Al volver a mostrar un anuncio vencido se le da una vigencia nueva desde hoy.
-- Adjuntos opcionales: hasta 10 por anuncio, 10 MB cada uno; `pdf, doc(x), xls(x), ppt(x), txt, jpg,
-  jpeg, png`. Se valida extensión y contenido real. Se guardan fuera de `public`
-  (`storage/app/anuncios/<id>/<uuid>.<ext>`).
+- Adjuntos opcionales: hasta 10 por anuncio, 10 MB cada uno; **solo PDF e imágenes** (`pdf, jpg,
+  jpeg, png`), para poder verlos dentro del panel y de la app. Se valida extensión y contenido real.
+  Se guardan fuera de `public` (`storage/app/anuncios/<id>/<uuid>.<ext>`). Word/Excel se exportan a
+  PDF antes de subirlos.
+- Ver adjuntos en el panel: en la lista, el botón "N archivos" despliega las miniaturas; al hacer
+  clic se abre el visor (imagen o PDF en la misma página) con botón Descargar. En la edición, cada
+  adjunto tiene "Ver". La vista en línea (`/administrativo/anuncios/archivos/{id}/ver`) solo sirve
+  PDF/imágenes (`config('anuncios.mimes_vista_previa')`) con `X-Frame-Options: SAMEORIGIN`; lo
+  demás se descarga.
 
 Después de cambiar las páginas Vue hay que compilar el frontend (`npm run build`) para que el panel
 aparezca en el servidor.

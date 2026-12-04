@@ -78,14 +78,22 @@
 
           <q-list v-if="anuncio?.archivos?.length" bordered separator class="rounded-borders q-mb-md">
             <q-item v-for="archivo in anuncio.archivos" :key="archivo.id">
-              <q-item-section avatar><q-icon name="description" /></q-item-section>
+              <q-item-section avatar>
+                <q-icon
+                  :name="archivo.mime === 'application/pdf' ? 'picture_as_pdf' : archivo.vista_previa ? 'image' : 'description'"
+                  :color="archivo.mime === 'application/pdf' ? 'red-7' : 'grey-7'"
+                />
+              </q-item-section>
               <q-item-section>
                 <q-item-label :class="{ 'text-strike text-grey-6': eliminar(archivo.id) }">
-                  <a :href="archivo.url">{{ archivo.nombre }}</a>
+                  <a href="#" @click.prevent="visor = archivo">{{ archivo.nombre }}</a>
                 </q-item-label>
                 <q-item-label caption>{{ tamano(archivo.tamano_bytes) }}</q-item-label>
               </q-item-section>
-              <q-item-section side>
+              <q-item-section side class="row no-wrap items-center">
+                <q-btn flat dense icon="visibility" color="primary" @click="visor = archivo">
+                  <q-tooltip>Ver</q-tooltip>
+                </q-btn>
                 <q-btn
                   flat dense
                   :icon="eliminar(archivo.id) ? 'undo' : 'delete'"
@@ -129,6 +137,7 @@
         <q-linear-progress v-if="form.progress" :value="form.progress.percentage / 100" />
       </q-card>
     </q-form>
+    <VisorArchivo :archivo="visor" @cerrar="visor = null" />
   </AdministrativoLayout>
 </template>
 
@@ -136,7 +145,11 @@
 import { router, useForm } from "@inertiajs/vue3";
 import { computed, ref } from "vue";
 import AdministrativoLayout from "../../Layouts/AdministrativoLayout.vue";
+import VisorArchivo from "../../Components/Anuncios/VisorArchivo.vue";
 import { notify } from "../../Utils/notify";
+
+// Adjunto abierto en el visor.
+const visor = ref(null);
 
 const props = defineProps({
   anuncio: { type: Object, default: null },

@@ -27,7 +27,10 @@ class AdministrativoMiddleware
   public static function cabeceras(Response $response): Response
   {
     $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
-    $response->headers->set('X-Frame-Options', 'DENY');
+    // DENY salvo que la respuesta ya pida otra cosa (el visor de PDF usa SAMEORIGIN).
+    if (!$response->headers->has('X-Frame-Options')) {
+      $response->headers->set('X-Frame-Options', 'DENY');
+    }
     $response->headers->set('X-Content-Type-Options', 'nosniff');
     $response->headers->set('Referrer-Policy', 'no-referrer');
     $response->headers->set('Cache-Control', 'no-store, private');
